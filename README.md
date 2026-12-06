@@ -172,7 +172,7 @@
 
 
 
-1. Скачай **[`Super Folders.zip`](../../releases/latest/download/Super.Folders.zip)** (или перейди в раздел **[Releases](../../releases/latest)**).
+1. Скачай **[`Super Folders.zip`](../../releases/latest/download/Super_Folders.zip)** (или перейди в раздел **[Releases](../../releases/latest)**).
 
 
 
