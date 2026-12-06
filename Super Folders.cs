@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
@@ -167,6 +167,7 @@ namespace GlassFolders
     {
         public string Id { get; set; }
         public string Name { get; set; }
+        public string StorageFolderName { get; set; }
         public double X { get; set; }
         public double Y { get; set; }
 
@@ -191,6 +192,7 @@ namespace GlassFolders
         {
             Id = Guid.NewGuid().ToString("N").Substring(0, 8);
             Name = "Папка";
+            StorageFolderName = "";
             X = 32;
             Y = 32;
             CustomClosedCols = 0;
@@ -1047,7 +1049,24 @@ namespace GlassFolders
 
         public static string GetFolderStorageDir(FolderData folder)
         {
-            return IOPath.Combine(VaultRoot, SanitizeFolderName(folder.Name));
+            if (folder == null) return VaultRoot;
+            if (string.IsNullOrWhiteSpace(folder.StorageFolderName))
+            {
+                string candidate = SanitizeFolderName(folder.Name);
+                if (AppController.Instance != null && AppController.Instance.Config != null && AppController.Instance.Config.Folders != null)
+                {
+                    bool taken = false;
+                    foreach (FolderData other in AppController.Instance.Config.Folders)
+                    {
+                        if (other == folder || other.Id == folder.Id) continue;
+                        string otherSt = !string.IsNullOrWhiteSpace(other.StorageFolderName) ? other.StorageFolderName : SanitizeFolderName(other.Name);
+                        if (string.Equals(otherSt, candidate, StringComparison.OrdinalIgnoreCase)) { taken = true; break; }
+                    }
+                    if (taken) candidate = candidate + "_" + folder.Id;
+                }
+                folder.StorageFolderName = candidate;
+            }
+            return IOPath.Combine(VaultRoot, folder.StorageFolderName);
         }
 
         private static void ApplyCustomFolderIcon(string dirPath)
@@ -1080,15 +1099,41 @@ namespace GlassFolders
 
         public static void RenameFolderStorage(FolderData folder, string oldName, string newName)
         {
+            if (folder == null) return;
             try
             {
-                string oldDir = IOPath.Combine(VaultRoot, SanitizeFolderName(oldName));
-                string newDir = IOPath.Combine(VaultRoot, SanitizeFolderName(newName));
-                if (string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase)) return;
-                if (!Directory.Exists(oldDir)) return;
-                if (Directory.Exists(newDir)) return;
+                string oldStorage = !string.IsNullOrWhiteSpace(folder.StorageFolderName) ? folder.StorageFolderName : SanitizeFolderName(oldName);
+                string newStorage = SanitizeFolderName(newName);
+                string oldDir = IOPath.Combine(VaultRoot, oldStorage);
+                string newDir = IOPath.Combine(VaultRoot, newStorage);
 
+                if (string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    folder.StorageFolderName = newStorage;
+                    return;
+                }
+
+                // If target directory already exists on disk, NEVER merge or orphan!
+                if (Directory.Exists(newDir))
+                {
+                    if (Directory.Exists(oldDir))
+                    {
+                        folder.StorageFolderName = oldStorage;
+                        return;
+                    }
+                    newStorage = newStorage + "_" + folder.Id;
+                    newDir = IOPath.Combine(VaultRoot, newStorage);
+                }
+
+                if (!Directory.Exists(oldDir))
+                {
+                    folder.StorageFolderName = newStorage;
+                    return;
+                }
+
+                // Move directory on disk FIRST; only update StorageFolderName & item.Target if move succeeds!
                 Directory.Move(oldDir, newDir);
+                folder.StorageFolderName = newStorage;
                 ApplyCustomFolderIcon(newDir);
 
                 foreach (AppEntry item in folder.Items)
@@ -1099,7 +1144,10 @@ namespace GlassFolders
                     }
                 }
             }
-            catch { }
+            catch
+            {
+                // Move failed (e.g. file locked by another app) — keep folder.StorageFolderName on oldDir so zero files are ever lost!
+            }
         }
 
         public static bool IsOnAnyDesktop(string fullPath)
@@ -1350,6 +1398,7 @@ namespace GlassFolders
             }
             catch { }
 
+            RescueRoot(VaultRoot);
             RescueRoot(LegacyVaultRoot0);
             RescueRoot(LegacyVaultRoot1);
             
@@ -2323,7 +2372,7 @@ namespace GlassFolders
             double x = Math.Max(4, (pt.X / dpiX) - (winW / 2.0));
             double y = Math.Max(4, (pt.Y / dpiY) - (winH / 2.0));
             WpfPoint snapped = SnapPosition(x, y, winW, winH);
-            AddNewFolder(string.Format("Папка {0}", Config.Folders.Count + 1), snapped.X, snapped.Y);
+            AddNewFolder(null, snapped.X, snapped.Y);
         }
 
         public void NotifyDragStart()
@@ -2457,9 +2506,70 @@ namespace GlassFolders
             win.Show();
         }
 
+        public bool IsFolderNameTaken(string candidateName, string excludeFolderId)
+        {
+            if (string.IsNullOrWhiteSpace(candidateName) || Config == null || Config.Folders == null) return false;
+            string normName = candidateName.Trim();
+            string normSan = DesktopVault.SanitizeFolderName(normName);
+            foreach (FolderData other in Config.Folders)
+            {
+                if (!string.IsNullOrEmpty(excludeFolderId) && other.Id == excludeFolderId) continue;
+                if (string.Equals((other.Name ?? "").Trim(), normName, StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(DesktopVault.SanitizeFolderName(other.Name), normSan, StringComparison.OrdinalIgnoreCase)) return true;
+                if (!string.IsNullOrWhiteSpace(other.StorageFolderName) && string.Equals(other.StorageFolderName, normSan, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        public string MakeUniqueFolderName(string desiredName)
+        {
+            if (string.IsNullOrWhiteSpace(desiredName))
+            {
+                int n = 1;
+                while (IsFolderNameTaken(string.Format("Папка {0}", n), null)) n++;
+                return string.Format("Папка {0}", n);
+            }
+            string baseName = desiredName.Trim();
+            if (!IsFolderNameTaken(baseName, null)) return baseName;
+            int k = 2;
+            while (IsFolderNameTaken(string.Format("{0} ({1})", baseName, k), null)) k++;
+            return string.Format("{0} ({1})", baseName, k);
+        }
+
+        public bool TryRenameFolder(FolderData folder, string newRawName, out string errorMsg)
+        {
+            errorMsg = null;
+            if (folder == null) return false;
+            string trimmed = (newRawName ?? "").Trim();
+            if (string.IsNullOrEmpty(trimmed)) return false;
+            if (string.Equals(trimmed, folder.Name, StringComparison.Ordinal)) return true;
+
+            if (IsFolderNameTaken(trimmed, folder.Id))
+            {
+                errorMsg = string.Format("Папка с названием «{0}» уже существует. Выбери другое имя.", trimmed);
+                return false;
+            }
+
+            string oldName = folder.Name;
+            folder.Name = trimmed;
+            DesktopVault.RenameFolderStorage(folder, oldName, trimmed);
+            SaveConfigImmediate();
+            RefreshTileById(folder.Id);
+            if (_settingsWindow != null) _settingsWindow.RefreshFolderSelector();
+            UpdateTrayMenu();
+            return true;
+        }
+
         public FolderData AddNewFolder(string name, double x, double y)
         {
-            FolderData f = new FolderData { Name = string.IsNullOrWhiteSpace(name) ? string.Format("Папка {0}", Config.Folders.Count + 1) : name.Trim(), X = x, Y = y };
+            string uniqueName = MakeUniqueFolderName(name);
+            FolderData f = new FolderData
+            {
+                Name = uniqueName,
+                StorageFolderName = DesktopVault.SanitizeFolderName(uniqueName),
+                X = x,
+                Y = y
+            };
             Config.Folders.Add(f);
             SaveConfigImmediate();
             CreateTileWindow(f);
@@ -3181,10 +3291,25 @@ namespace GlassFolders
             DockPanel.SetDock(_countBadge, Dock.Right);
             hd.Children.Add(_countBadge);
 
-            _titleBox = new TextBox { Background = WpfBrushes.Transparent, BorderThickness = new Thickness(0), FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = WpfVerticalAlignment.Center, CaretBrush = WpfBrushes.White };
-            _titleBox.TextChanged += delegate { if (_titleBox.IsFocused) CommitRename(); };
+            _titleBox = new TextBox { Background = WpfBrushes.Transparent, BorderThickness = new Thickness(0), FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = WpfVerticalAlignment.Center, CaretBrush = WpfBrushes.White, ToolTip = "Введи новое имя и нажми Enter (Esc — отмена)" };
             _titleBox.LostFocus += delegate { CommitRename(); };
-            _titleBox.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Enter) { CommitRename(); Keyboard.ClearFocus(); } };
+            _titleBox.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter)
+                {
+                    e.Handled = true;
+                    CommitRename();
+                    Keyboard.ClearFocus();
+                }
+                else if (e.Key == Key.Escape)
+                {
+                    e.Handled = true;
+                    _suppressRename = true;
+                    if (CurrentFolder != null) _titleBox.Text = CurrentFolder.Name;
+                    _suppressRename = false;
+                    Keyboard.ClearFocus();
+                }
+            };
             hd.Children.Add(_titleBox);
             _headerBorder.Child = hd;
             dock.Children.Add(_headerBorder);
@@ -3257,22 +3382,43 @@ namespace GlassFolders
             return tb;
         }
 
+        private bool _suppressRename;
+
         private void CommitRename()
         {
-            if (CurrentFolder == null) return;
+            if (_suppressRename || CurrentFolder == null) return;
             string trimmed = (_titleBox.Text ?? "").Trim();
-            if (!string.IsNullOrEmpty(trimmed) && trimmed != CurrentFolder.Name)
+            if (string.IsNullOrEmpty(trimmed))
             {
-                string oldName = CurrentFolder.Name;
-                CurrentFolder.Name = trimmed;
-                DesktopVault.RenameFolderStorage(CurrentFolder, oldName, trimmed);
-                AppController.Instance.SaveConfig();
-                AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                _suppressRename = true;
+                _titleBox.Text = CurrentFolder.Name;
+                _suppressRename = false;
+                return;
+            }
+            if (string.Equals(trimmed, CurrentFolder.Name, StringComparison.Ordinal)) return;
+
+            string err;
+            if (!AppController.Instance.TryRenameFolder(CurrentFolder, trimmed, out err))
+            {
+                _suppressRename = true;
+                _titleBox.Text = CurrentFolder.Name;
+                _suppressRename = false;
+                if (!string.IsNullOrEmpty(err))
+                {
+                    WpfMessageBox.Show(err, "Super Folders", MessageBoxButton.OK, MessageBoxImage.Warning);
+                }
             }
         }
 
         public void OpenForFolder(FolderData folder, FolderTileWindow anchorTile)
         {
+            // Commit or cancel any active title edit on the PREVIOUS folder BEFORE switching CurrentFolder!
+            if (CurrentFolder != null && CurrentFolder != folder)
+            {
+                CommitRename();
+                Keyboard.ClearFocus();
+            }
+
             _hoverWatchTimer.Stop();
             _outsideTicks = 0;
             _anchorTile = anchorTile;
@@ -3283,6 +3429,9 @@ namespace GlassFolders
                 AppController.Instance.RefreshTileById(folder.Id);
             }
             CurrentFolder = folder;
+            _suppressRename = true;
+            _titleBox.Text = folder.Name;
+            _suppressRename = false;
             IsOpen = true;
             _showAddBar = false;
             _addBar.Visibility = Visibility.Collapsed;
@@ -3491,7 +3640,7 @@ namespace GlassFolders
             }
             _titleBox.CaretBrush = StyleUtil.MakeBrush(textHex, 1.0);
 
-            if (!_titleBox.IsFocused) _titleBox.Text = CurrentFolder.Name;
+            if (!_titleBox.IsFocused) { _suppressRename = true; _titleBox.Text = CurrentFolder.Name; _suppressRename = false; }
             _titleBox.Foreground = StyleUtil.MakeBrush(textHex, 1.0);
             _countBadge.Text = CurrentFolder.Items.Count.ToString();
             _countBadge.Foreground = StyleUtil.MakeBrush(textHex, 0.72);
@@ -4494,11 +4643,24 @@ namespace GlassFolders
                 dp.Children.Add(btns);
 
                 Border nameWrap = new Border { CornerRadius = new CornerRadius(8), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.14), BorderThickness = new Thickness(1), Padding = new Thickness(8, 4, 8, 4) };
-                TextBox nameBox = new TextBox { Text = f.Name, Background = WpfBrushes.Transparent, Foreground = WpfBrushes.White, BorderThickness = new Thickness(0), FontSize = 13.5, CaretBrush = WpfBrushes.White };
-                nameBox.TextChanged += delegate
+                TextBox nameBox = new TextBox { Text = f.Name, Background = WpfBrushes.Transparent, Foreground = WpfBrushes.White, BorderThickness = new Thickness(0), FontSize = 13.5, CaretBrush = WpfBrushes.White, ToolTip = "Введи новое имя и нажми Enter (Esc — отмена)" };
+                Action commitStudioRename = delegate
                 {
                     string t = (nameBox.Text ?? "").Trim();
-                    if (!string.IsNullOrEmpty(t) && t != f.Name) { string oldN = f.Name; f.Name = t; DesktopVault.RenameFolderStorage(f, oldN, t); AppController.Instance.SaveConfig(); AppController.Instance.RefreshTileById(f.Id); }
+                    if (string.IsNullOrEmpty(t)) { nameBox.Text = f.Name; return; }
+                    if (string.Equals(t, f.Name, StringComparison.Ordinal)) return;
+                    string err;
+                    if (!AppController.Instance.TryRenameFolder(f, t, out err))
+                    {
+                        nameBox.Text = f.Name;
+                        if (!string.IsNullOrEmpty(err)) WpfMessageBox.Show(err, "Super Folders", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    }
+                };
+                nameBox.LostFocus += delegate { commitStudioRename(); };
+                nameBox.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
+                {
+                    if (e.Key == Key.Enter) { e.Handled = true; commitStudioRename(); Keyboard.ClearFocus(); }
+                    else if (e.Key == Key.Escape) { e.Handled = true; nameBox.Text = f.Name; Keyboard.ClearFocus(); }
                 };
                 nameWrap.Child = nameBox;
                 dp.Children.Add(nameWrap);
