@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Diagnostics;
@@ -115,13 +115,13 @@ namespace GlassFolders
         public GlobalSettings()
         {
             ThemeId = "obsidian";
-            BgHex = "#111625";
-            PopupBgHex = "#13192B";
+            BgHex = "#111114";
+            PopupBgHex = "#141418";
             BgTransparencyPct = 30;
             PopupTransparencyPct = 20;
             BorderHex = "#FFFFFF";
             BorderThickness = 1.0;
-            AccentHex = "#60A5FA";
+            AccentHex = "#FFFFFF";
             TextHex = "#F8FAFC";
             CornerRadius = 15;
 
@@ -138,10 +138,10 @@ namespace GlassFolders
 
             LiquidGlassEnabled = true;
             LiquidSheenPct = 70;
-            CursorGlowEnabled = true;
+            CursorGlowEnabled = false;
             CursorGlowIntensityPct = 40;
             CursorGlowRadius = 180;
-            CursorGlowHex = "#60A5FA";
+            CursorGlowHex = "#FFFFFF";
             IconHoverZoom = true;
             TileHoverZoom = true;
             JellyEffectEnabled = false;
@@ -1603,7 +1603,7 @@ namespace GlassFolders
         public static readonly List<ThemePreset> Themes = new List<ThemePreset>()
         {
             new ThemePreset { Id = "win11", Name = "Стиль Windows 11", Desc = "Тёмно-серый без стекла", BgHex = "#222428", PopupBgHex = "#26282D", BgTransparencyPct = 22, PopupTransparencyPct = 16, AccentHex = "#64748B", TextHex = "#FFFFFF", DisableLiquidGlass = true },
-            new ThemePreset { Id = "win11Light", Name = "Windows 11 Светлая", Desc = "Светлый без стекла", BgHex = "#F1F3F6", PopupBgHex = "#F7F8FA", BgTransparencyPct = 20, PopupTransparencyPct = 15, AccentHex = "#94A3B8", TextHex = "#1A1A1A", DisableLiquidGlass = true },
+            new ThemePreset { Id = "win11Light", Name = "Windows 11 Светлая", Desc = "Светлый без стекла", BgHex = "#F1F3F6", PopupBgHex = "#F7F8FA", BgTransparencyPct = 20, PopupTransparencyPct = 15, AccentHex = "#8E8E93", TextHex = "#1A1A1A", DisableLiquidGlass = true },
             new ThemePreset { Id = "obsidian", Name = "Liquid Obsidian", Desc = "Тёмное стекло, белая рамка", BgHex = "#10131C", PopupBgHex = "#131722", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#FFFFFF", TextHex = "#F8FAFC", DisableLiquidGlass = false },
             new ThemePreset { Id = "frostedLight", Name = "Crystal Light", Desc = "Объёмное светлое стекло", BgHex = "#E4EBF5", PopupBgHex = "#EDF2F9", BgTransparencyPct = 58, PopupTransparencyPct = 40, AccentHex = "#475569", TextHex = "#0F172A", DisableLiquidGlass = false },
             new ThemePreset { Id = "crimsonGlass", Name = "Crimson Glass", Desc = "Красное стекло", BgHex = "#260E14", PopupBgHex = "#2D1118", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#EF4444", TextHex = "#FEF2F2", DisableLiquidGlass = false },
@@ -1718,7 +1718,7 @@ namespace GlassFolders
                 "<Track x:Name='PART_Track'>" +
                 "<Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' IsTabStop='False'>" +
                 "<RepeatButton.Template><ControlTemplate TargetType='RepeatButton'>" +
-                "<Border Height='5' CornerRadius='2.5' Background='#3B82F6'/>" +
+                "<Border Height='5' CornerRadius='2.5' Background='#E4E4E7'/>" +
                 "</ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>" +
                 "<Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' IsTabStop='False'>" +
                 "<RepeatButton.Template><ControlTemplate TargetType='RepeatButton'>" +
@@ -1726,7 +1726,7 @@ namespace GlassFolders
                 "</ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>" +
                 "<Track.Thumb><Thumb Width='16' Height='16' Cursor='Hand'>" +
                 "<Thumb.Template><ControlTemplate TargetType='Thumb'>" +
-                "<Ellipse Fill='#FFFFFF' Stroke='#3B82F6' StrokeThickness='2.5'/>" +
+                "<Ellipse Fill='#FFFFFF' Stroke='#18181B' StrokeThickness='2.0'/>" +
                 "</ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
                 "</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>";
             _modernSliderStyle = (Style)XamlReader.Parse(xaml);
@@ -1898,8 +1898,8 @@ namespace GlassFolders
 
             Border shell = new Border
             {
-                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#0E1422", 0.98),
-                BorderBrush = StyleUtil.MakeLiquidRimBrush("#60A5FA", 0.6), BorderThickness = new Thickness(1), Padding = new Thickness(18)
+                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#101013", 0.98),
+                BorderBrush = StyleUtil.MakeLiquidRimBrush("#FFFFFF", 0.28), BorderThickness = new Thickness(1), Padding = new Thickness(18)
             };
 
             StackPanel sp = new StackPanel();
@@ -1924,7 +1924,7 @@ namespace GlassFolders
             TextBox hexBox = new TextBox
             {
                 Text = string.IsNullOrWhiteSpace(initialHex) ? "#3B82F6" : initialHex.ToUpper(),
-                Background = StyleUtil.MakeBrush("#162036", 1.0), Foreground = WpfBrushes.White,
+                Background = StyleUtil.MakeBrush("#1A1A1F", 1.0), Foreground = WpfBrushes.White,
                 BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.16), BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 9, 10, 9), FontSize = 14, CaretBrush = WpfBrushes.White, VerticalContentAlignment = WpfVerticalAlignment.Center
             };
@@ -1967,23 +1967,23 @@ namespace GlassFolders
             rb.GradientStops.Add(new GradientStop(Colors.Red, 1.0));
             rainbow.Background = rb;
 
-            sp.Children.Add(new TextBlock { Text = "Оттенок", Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 12 });
+            sp.Children.Add(new TextBlock { Text = "Оттенок", Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0), FontSize = 12 });
             sp.Children.Add(rainbow);
             Slider slH = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = 0, Maximum = 359, Value = _h, IsMoveToPointEnabled = true, Margin = new Thickness(0, 0, 0, 8) };
             slH.ValueChanged += delegate { _h = slH.Value; applyHsv(); };
             sp.Children.Add(slH);
 
-            sp.Children.Add(new TextBlock { Text = "Насыщенность", Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 12 });
+            sp.Children.Add(new TextBlock { Text = "Насыщенность", Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0), FontSize = 12 });
             Slider slS = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = 0, Maximum = 100, Value = _s * 100, IsMoveToPointEnabled = true, Margin = new Thickness(0, 2, 0, 8) };
             slS.ValueChanged += delegate { _s = slS.Value / 100.0; applyHsv(); };
             sp.Children.Add(slS);
 
-            sp.Children.Add(new TextBlock { Text = "Яркость", Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 12 });
+            sp.Children.Add(new TextBlock { Text = "Яркость", Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0), FontSize = 12 });
             Slider slV = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = 5, Maximum = 100, Value = _v * 100, IsMoveToPointEnabled = true, Margin = new Thickness(0, 2, 0, 14) };
             slV.ValueChanged += delegate { _v = slV.Value / 100.0; applyHsv(); };
             sp.Children.Add(slV);
 
-            Border okBtn = StyleUtil.MakePillButton("Готово", "#3B82F6", "#2563EB", delegate { Close(); });
+            Border okBtn = StyleUtil.MakePillButton("Готово", "#3A3A42", "#52525B", delegate { Close(); });
             okBtn.Margin = new Thickness(0);
             sp.Children.Add(okBtn);
 
@@ -2102,8 +2102,8 @@ namespace GlassFolders
             Border shell = new Border
             {
                 CornerRadius = new CornerRadius(16),
-                Background = StyleUtil.MakeBrush("#0E1422", 0.98),
-                BorderBrush = StyleUtil.MakeLiquidRimBrush("#60A5FA", 0.55),
+                Background = StyleUtil.MakeBrush("#101013", 0.98),
+                BorderBrush = StyleUtil.MakeLiquidRimBrush("#FFFFFF", 0.26),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(20)
             };
@@ -2123,7 +2123,7 @@ namespace GlassFolders
             {
                 Text = "Отметь обычные папки со стола — их содержимое перенесётся в новые Super Folders, а пустые старые папки безопасно отправятся в Корзину Windows.",
                 FontSize = 12,
-                Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0),
+                Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 12)
             };
@@ -2132,8 +2132,8 @@ namespace GlassFolders
 
             StackPanel footer = new StackPanel { Orientation = WpfOrientation.Horizontal, HorizontalAlignment = WpfHorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
             DockPanel.SetDock(footer, Dock.Bottom);
-            footer.Children.Add(StyleUtil.MakePillButton("Отмена", "#1E293B", "#334155", delegate { SelectedDirs.Clear(); Close(); }));
-            Border goBtn = StyleUtil.MakePillButton("✨ Превратить в Super Folders", "#3B82F6", "#2563EB", delegate
+            footer.Children.Add(StyleUtil.MakePillButton("Отмена", "#1E1E24", "#2E2E36", delegate { SelectedDirs.Clear(); Close(); }));
+            Border goBtn = StyleUtil.MakePillButton("✨ Превратить в Super Folders", "#3A3A42", "#52525B", delegate
             {
                 SelectedDirs.Clear();
                 foreach (KeyValuePair<string, CheckBox> kv in _checks)
@@ -2149,7 +2149,7 @@ namespace GlassFolders
             Border listFrame = new Border
             {
                 CornerRadius = new CornerRadius(12),
-                Background = StyleUtil.MakeBrush("#141B2D", 1.0),
+                Background = StyleUtil.MakeBrush("#17171B", 1.0),
                 BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.08),
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(10)
@@ -2161,7 +2161,7 @@ namespace GlassFolders
                 listStack.Children.Add(new TextBlock
                 {
                     Text = "На рабочем столе сейчас нет обычных папок для импорта.",
-                    Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0),
+                    Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0),
                     FontSize = 12.5,
                     Margin = new Thickness(6, 12, 6, 12)
                 });
@@ -2225,7 +2225,7 @@ namespace GlassFolders
 
             Border shell = new Border
             {
-                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#0E1422", 0.98),
+                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#101013", 0.98),
                 BorderBrush = StyleUtil.MakeLiquidRimBrush("#EF4444", 0.55), BorderThickness = new Thickness(1), Padding = new Thickness(20)
             };
 
@@ -2234,11 +2234,11 @@ namespace GlassFolders
             sp.Children.Add(new TextBlock
             {
                 Text = itemCount > 0 ? string.Format("Внутри находится объектов: {0}. Выбери, что сделать с файлами и ярлыками:", itemCount) : "Папка пуста. Удалить её с рабочего стола?",
-                FontSize = 12.5, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
+                FontSize = 12.5, Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
             });
 
             StackPanel btns = new StackPanel();
-            Border btnRestore = StyleUtil.MakePillButton("↩ Удалить папку и вернуть ярлыки на стол", "#3B82F6", "#2563EB", delegate { Choice = DeleteChoice.RestoreToDesktop; Close(); });
+            Border btnRestore = StyleUtil.MakePillButton("↩ Удалить папку и вернуть ярлыки на стол", "#3A3A42", "#52525B", delegate { Choice = DeleteChoice.RestoreToDesktop; Close(); });
             btnRestore.Margin = new Thickness(0, 0, 0, 8);
             btns.Children.Add(btnRestore);
 
@@ -2249,7 +2249,7 @@ namespace GlassFolders
                 btns.Children.Add(btnNuke);
             }
 
-            Border btnCancel = StyleUtil.MakePillButton("Отмена", "#1E293B", "#334155", delegate { Choice = DeleteChoice.Cancel; Close(); });
+            Border btnCancel = StyleUtil.MakePillButton("Отмена", "#1E1E24", "#2E2E36", delegate { Choice = DeleteChoice.Cancel; Close(); });
             btnCancel.Margin = new Thickness(0);
             btns.Children.Add(btnCancel);
 
@@ -3274,8 +3274,8 @@ namespace GlassFolders
             StackPanel rightBtns = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
             DockPanel.SetDock(rightBtns, Dock.Right);
 
-            _btnSort = StyleUtil.MakeVectorIconButton(StyleUtil.SortSvg, "Сортировка файлов", 26, "#3B82F6", delegate { ShowSortMenu(); });
-            _btnGear = StyleUtil.MakeVectorIconButton(StyleUtil.GearSvg, "Настроить эту папку", 26, "#3B82F6", delegate
+            _btnSort = StyleUtil.MakeVectorIconButton(StyleUtil.SortSvg, "Сортировка файлов", 26, "#52525B", delegate { ShowSortMenu(); });
+            _btnGear = StyleUtil.MakeVectorIconButton(StyleUtil.GearSvg, "Настроить эту папку", 26, "#52525B", delegate
             {
                 string id = CurrentFolder != null ? CurrentFolder.Id : null;
                 CloseSmoothly();
@@ -3319,9 +3319,9 @@ namespace GlassFolders
 
             StackPanel addStack = new StackPanel();
             WrapPanel addBtns = new WrapPanel();
-            addBtns.Children.Add(StyleUtil.MakePillButton("📄 Файл / ярлык", "#1E293B", "#334155", delegate { PickFiles(); }));
-            addBtns.Children.Add(StyleUtil.MakePillButton("📁 Папка Windows", "#1E293B", "#334155", delegate { PickDirectory(); }));
-            addBtns.Children.Add(StyleUtil.MakePillButton("🌐 Сайт / URL", "#1E293B", "#334155", delegate { _urlPanel.Visibility = _urlPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; }));
+            addBtns.Children.Add(StyleUtil.MakePillButton("📄 Файл / ярлык", "#1E1E24", "#2E2E36", delegate { PickFiles(); }));
+            addBtns.Children.Add(StyleUtil.MakePillButton("📁 Папка Windows", "#1E1E24", "#2E2E36", delegate { PickDirectory(); }));
+            addBtns.Children.Add(StyleUtil.MakePillButton("🌐 Сайт / URL", "#1E1E24", "#2E2E36", delegate { _urlPanel.Visibility = _urlPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; }));
             addStack.Children.Add(addBtns);
 
             _urlPanel = new StackPanel { Orientation = WpfOrientation.Horizontal, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 2) };
@@ -3329,7 +3329,7 @@ namespace GlassFolders
             _urlTargetBox = MakeMiniInput("https://...", 145);
             _urlPanel.Children.Add(_urlNameBox);
             _urlPanel.Children.Add(_urlTargetBox);
-            _urlPanel.Children.Add(StyleUtil.MakePillButton("Ок", "#3B82F6", "#2563EB", delegate { AddUrlFromInputs(); }));
+            _urlPanel.Children.Add(StyleUtil.MakePillButton("Ок", "#3A3A42", "#52525B", delegate { AddUrlFromInputs(); }));
             addStack.Children.Add(_urlPanel);
 
             _addBar.Child = addStack;
@@ -3594,7 +3594,7 @@ namespace GlassFolders
             string popupHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomBgHex) ? gs.PopupBgHex : CurrentFolder.CustomBgHex;
             string accentHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomAccentHex) ? gs.AccentHex : CurrentFolder.CustomAccentHex;
             string textHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomTextHex) ? gs.TextHex : CurrentFolder.CustomTextHex;
-            string glowHex = string.IsNullOrWhiteSpace(gs.CursorGlowHex) ? "#60A5FA" : gs.CursorGlowHex;
+            string glowHex = string.IsNullOrWhiteSpace(gs.CursorGlowHex) ? "#FFFFFF" : gs.CursorGlowHex;
             int popTrans = CurrentFolder.CustomPopupTransparencyPct >= 0 ? CurrentFolder.CustomPopupTransparencyPct : gs.PopupTransparencyPct;
             double popAlpha = StyleUtil.TransparencyToAlpha(popTrans);
 
@@ -4071,7 +4071,7 @@ namespace GlassFolders
             {
                 sp.Children.Add(new TextBlock
                 {
-                    Text = "  ✓", FontWeight = FontWeights.Bold, Foreground = StyleUtil.MakeBrush("#60A5FA", 1.0),
+                    Text = "  ✓", FontWeight = FontWeights.Bold, Foreground = WpfBrushes.White,
                     VerticalAlignment = WpfVerticalAlignment.Center
                 });
             }
@@ -4103,11 +4103,11 @@ namespace GlassFolders
             string curMode = (CurrentFolder != null && !string.IsNullOrEmpty(CurrentFolder.SortMode)) ? CurrentFolder.SortMode : "manual";
             ContextMenu cm = new ContextMenu();
 
-            MenuItem mAz = new MenuItem { Header = MakeSortMenuHeader(MakeTextBadgeIcon("ABC", "#3B82F6"), "По алфавиту (А → Я)", curMode == "az") };
+            MenuItem mAz = new MenuItem { Header = MakeSortMenuHeader(MakeTextBadgeIcon("ABC", "#71717A"), "По алфавиту (А → Я)", curMode == "az") };
             mAz.Click += delegate { SortCurrentFolder("az"); };
             cm.Items.Add(mAz);
 
-            MenuItem mZa = new MenuItem { Header = MakeSortMenuHeader(MakeTextBadgeIcon("ZYX", "#8B5CF6"), "По алфавиту (Я → А)", curMode == "za") };
+            MenuItem mZa = new MenuItem { Header = MakeSortMenuHeader(MakeTextBadgeIcon("ZYX", "#52525B"), "По алфавиту (Я → А)", curMode == "za") };
             mZa.Click += delegate { SortCurrentFolder("za"); };
             cm.Items.Add(mZa);
 
@@ -4288,23 +4288,23 @@ namespace GlassFolders
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.CanResize;
-            Background = StyleUtil.MakeBrush("#0B0F19", 1.0);
+            Background = StyleUtil.MakeBrush("#0A0A0C", 1.0);
             FontFamily = StyleUtil.AppFont;
 
             WindowChrome chrome = new WindowChrome { CaptionHeight = 46, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(14), GlassFrameThickness = new Thickness(0) };
             WindowChrome.SetWindowChrome(this, chrome);
 
-            Border shell = new Border { Background = StyleUtil.MakeBrush("#0B0F19", 1.0), BorderBrush = StyleUtil.MakeBrush("#3B82F6", 0.35), BorderThickness = new Thickness(1) };
+            Border shell = new Border { Background = StyleUtil.MakeBrush("#0A0A0C", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.14), BorderThickness = new Thickness(1) };
             DockPanel root = new DockPanel();
 
-            Border titleBar = new Border { Height = 46, Padding = new Thickness(18, 0, 12, 0), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.08), Background = StyleUtil.MakeBrush("#0E1422", 1.0) };
+            Border titleBar = new Border { Height = 46, Padding = new Thickness(18, 0, 12, 0), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.08), Background = StyleUtil.MakeBrush("#101013", 1.0) };
             DockPanel.SetDock(titleBar, Dock.Top);
 
             DockPanel titleDock = new DockPanel();
             StackPanel winBtns = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
             DockPanel.SetDock(winBtns, Dock.Right);
-            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.MinSvg, "Свернуть", 28, "#334155", delegate { WindowState = WindowState.Minimized; }));
-            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.MaxSvg, "На весь экран / Обычный", 28, "#334155", delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }));
+            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.MinSvg, "Свернуть", 28, "#2E2E36", delegate { WindowState = WindowState.Minimized; }));
+            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.MaxSvg, "На весь экран / Обычный", 28, "#2E2E36", delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }));
             winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, "Закрыть", 28, "#EF4444", delegate { Close(); }));
             titleDock.Children.Add(winBtns);
 
@@ -4312,7 +4312,7 @@ namespace GlassFolders
             brand.Children.Add(new Border
             {
                 Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 10, 0),
-                Background = new System.Windows.Media.LinearGradientBrush(StyleUtil.ParseColor("#60A5FA", 1.0), StyleUtil.ParseColor("#A855F7", 1.0), 45)
+                Background = new System.Windows.Media.LinearGradientBrush(StyleUtil.ParseColor("#3A3A42", 1.0), StyleUtil.ParseColor("#141418", 1.0), 45), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.35), BorderThickness = new Thickness(1)
             });
             brand.Children.Add(new TextBlock { Text = "Super Folders Studio", FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = WpfBrushes.White });
             titleDock.Children.Add(brand);
@@ -4321,19 +4321,19 @@ namespace GlassFolders
 
             DockPanel body = new DockPanel();
 
-            Border sidebar = new Border { Width = 224, Padding = new Thickness(12, 16, 12, 14), Background = StyleUtil.MakeBrush("#0E1422", 1.0), BorderThickness = new Thickness(0, 0, 1, 0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.06) };
+            Border sidebar = new Border { Width = 224, Padding = new Thickness(12, 16, 12, 14), Background = StyleUtil.MakeBrush("#101013", 1.0), BorderThickness = new Thickness(0, 0, 1, 0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.06) };
             DockPanel.SetDock(sidebar, Dock.Left);
 
             DockPanel sideDock = new DockPanel();
             StackPanel sideBottom = new StackPanel();
             DockPanel.SetDock(sideBottom, Dock.Bottom);
-            sideBottom.Children.Add(StyleUtil.MakePillButton("Создать новую папку", "#3B82F6", "#2563EB", delegate
+            sideBottom.Children.Add(StyleUtil.MakePillButton("Создать новую папку", "#3A3A42", "#52525B", delegate
             {
                 FolderData f = AppController.Instance.AddNewFolder(null, 80, 80);
                 SelectTargetFolder(f.Id);
             }));
-            sideBottom.Children.Add(StyleUtil.MakePillButton("✨ Импорт папок со стола", "#1E293B", "#334155", delegate { AppController.Instance.OpenConvertFoldersDialog(); }));
-            sideBottom.Children.Add(StyleUtil.MakePillButton("📂 Папка программы", "#1A2338", "#273552", delegate { Process.Start(new ProcessStartInfo(AppController.Instance.BaseDir) { UseShellExecute = true }); }));
+            sideBottom.Children.Add(StyleUtil.MakePillButton("✨ Импорт папок со стола", "#1E1E24", "#2E2E36", delegate { AppController.Instance.OpenConvertFoldersDialog(); }));
+            sideBottom.Children.Add(StyleUtil.MakePillButton("📂 Папка программы", "#1E1E24", "#2E2E36", delegate { Process.Start(new ProcessStartInfo(AppController.Instance.BaseDir) { UseShellExecute = true }); }));
             sideDock.Children.Add(sideBottom);
 
             // Clean 3-tab navigation (no redundant "Мои папки" tab!)
@@ -4379,9 +4379,9 @@ namespace GlassFolders
         private UIElement BuildLivePreviewStage()
         {
             System.Windows.Media.LinearGradientBrush wpBg = new System.Windows.Media.LinearGradientBrush { StartPoint = new WpfPoint(0, 0), EndPoint = new WpfPoint(1, 1) };
-            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#0F172A", 1.0), 0.0));
-            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#1E1B4B", 1.0), 0.5));
-            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#0C4A6E", 1.0), 1.0));
+            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#0D0D10", 1.0), 0.0));
+            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#1C1C22", 1.0), 0.5));
+            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#111115", 1.0), 1.0));
 
             Border stage = new Border { CornerRadius = new CornerRadius(14), Background = wpBg, BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.10), BorderThickness = new Thickness(1), Padding = new Thickness(16, 12, 16, 12), Height = 160 };
 
@@ -4517,7 +4517,7 @@ namespace GlassFolders
         private Border MakeNavButton(string key, string label)
         {
             Border b = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 6), Cursor = WpfCursors.Hand, Background = WpfBrushes.Transparent };
-            b.Child = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.Medium, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0) };
+            b.Child = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.Medium, Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0) };
             b.MouseLeftButtonUp += delegate { SwitchTab(key); };
             _navBtns[key] = b;
             return b;
@@ -4543,11 +4543,11 @@ namespace GlassFolders
             foreach (KeyValuePair<string, Border> kv in _navBtns)
             {
                 bool active = kv.Key == key;
-                kv.Value.Background = active ? StyleUtil.MakeBrush("#3B82F6", 0.22) : WpfBrushes.Transparent;
-                kv.Value.BorderBrush = active ? StyleUtil.MakeBrush("#60A5FA", 0.5) : WpfBrushes.Transparent;
+                kv.Value.Background = active ? StyleUtil.MakeBrush("#FFFFFF", 0.12) : WpfBrushes.Transparent;
+                kv.Value.BorderBrush = active ? StyleUtil.MakeBrush("#FFFFFF", 0.28) : WpfBrushes.Transparent;
                 kv.Value.BorderThickness = new Thickness(1);
                 TextBlock tb = kv.Value.Child as TextBlock;
-                if (tb != null) tb.Foreground = active ? WpfBrushes.White : StyleUtil.MakeBrush("#94A3B8", 1.0);
+                if (tb != null) tb.Foreground = active ? WpfBrushes.White : StyleUtil.MakeBrush("#8E8E93", 1.0);
             }
             foreach (KeyValuePair<string, UIElement> kv in _pages) kv.Value.Visibility = kv.Key == key ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -4596,10 +4596,10 @@ namespace GlassFolders
             Border b = new Border
             {
                 CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 6), Cursor = WpfCursors.Hand,
-                Background = active ? StyleUtil.MakeBrush("#3B82F6", 1.0) : StyleUtil.MakeBrush("#141B2D", 1.0),
-                BorderBrush = active ? StyleUtil.MakeBrush("#93C5FD", 0.7) : StyleUtil.MakeBrush("#FFFFFF", 0.10), BorderThickness = new Thickness(1)
+                Background = active ? StyleUtil.MakeBrush("#F4F4F5", 1.0) : StyleUtil.MakeBrush("#17171B", 1.0),
+                BorderBrush = active ? WpfBrushes.White : StyleUtil.MakeBrush("#FFFFFF", 0.10), BorderThickness = new Thickness(1)
             };
-            b.Child = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = active ? WpfBrushes.White : StyleUtil.MakeBrush("#CBD5E1", 1.0) };
+            b.Child = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = active ? StyleUtil.MakeBrush("#09090B", 1.0) : StyleUtil.MakeBrush("#C4C4CC", 1.0) };
             b.MouseLeftButtonUp += delegate { onClick(); };
             return b;
         }
@@ -4626,11 +4626,11 @@ namespace GlassFolders
             // If a specific folder is selected: show inline rename + reset + delete bar!
             if (f != null)
             {
-                Border bar = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#3B82F6", 0.3), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
+                Border bar = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#17171B", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.22), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
                 DockPanel dp = new DockPanel();
                 StackPanel btns = new StackPanel { Orientation = WpfOrientation.Horizontal };
                 DockPanel.SetDock(btns, Dock.Right);
-                Border btnReset = StyleUtil.MakePillButton("↺ Сброс", "#1E293B", "#334155", delegate
+                Border btnReset = StyleUtil.MakePillButton("↺ Сброс", "#222228", "#34343C", delegate
                 {
                     f.CustomClosedCols = 0; f.CustomClosedRows = 0; f.CustomClosedCellPx = 0; f.CustomOpenCols = 0; f.CustomOpenRows = 0;
                     f.CustomCornerRadius = -1; f.CustomBgHex = ""; f.CustomAccentHex = ""; f.CustomTextHex = ""; f.CustomThemeId = ""; f.CustomBgTransparencyPct = -1; f.CustomPopupTransparencyPct = -1;
@@ -4642,7 +4642,7 @@ namespace GlassFolders
                 btns.Children.Add(btnReset); btns.Children.Add(btnDel);
                 dp.Children.Add(btns);
 
-                Border nameWrap = new Border { CornerRadius = new CornerRadius(8), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.14), BorderThickness = new Thickness(1), Padding = new Thickness(8, 4, 8, 4) };
+                Border nameWrap = new Border { CornerRadius = new CornerRadius(8), Background = StyleUtil.MakeBrush("#0A0A0C", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.14), BorderThickness = new Thickness(1), Padding = new Thickness(8, 4, 8, 4) };
                 TextBox nameBox = new TextBox { Text = f.Name, Background = WpfBrushes.Transparent, Foreground = WpfBrushes.White, BorderThickness = new Thickness(0), FontSize = 13.5, CaretBrush = WpfBrushes.White, ToolTip = "Введи новое имя и нажми Enter (Esc — отмена)" };
                 Action commitStudioRename = delegate
                 {
@@ -4691,7 +4691,7 @@ namespace GlassFolders
                 DockPanel.SetDock(orb, Dock.Left); dp.Children.Add(orb);
                 StackPanel txt = new StackPanel { VerticalAlignment = WpfVerticalAlignment.Center };
                 txt.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeights.SemiBold, FontSize = 12, Foreground = WpfBrushes.White });
-                txt.Children.Add(new TextBlock { Text = p.Desc, FontSize = 10.5, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0) });
+                txt.Children.Add(new TextBlock { Text = p.Desc, FontSize = 10.5, Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0) });
                 dp.Children.Add(txt); card.Child = dp;
 
                 Action refreshThisCard = delegate
@@ -4708,7 +4708,7 @@ namespace GlassFolders
                         || string.Equals(liveTx, p.TextHex, StringComparison.OrdinalIgnoreCase);
                     bool isThemeActive = string.Equals(liveThemeId, p.Id, StringComparison.OrdinalIgnoreCase) && anyColorMatch;
 
-                    card.Background = isThemeActive ? StyleUtil.MakeBrush("#1C2742", 1.0) : StyleUtil.MakeBrush("#141B2D", 1.0);
+                    card.Background = isThemeActive ? StyleUtil.MakeBrush("#24242A", 1.0) : StyleUtil.MakeBrush("#17171B", 1.0);
                     card.BorderBrush = StyleUtil.MakeBrush(p.AccentHex, isThemeActive ? 0.95 : 0.36);
                     card.BorderThickness = new Thickness(isThemeActive ? 1.8 : 1.0);
                     if (isThemeActive)
@@ -4732,7 +4732,7 @@ namespace GlassFolders
                 {
                     double savedOffset = _designScroll != null ? _designScroll.VerticalOffset : 0;
                     gs.LiquidGlassEnabled = !p.DisableLiquidGlass;
-                    gs.CursorGlowEnabled = !p.DisableLiquidGlass;
+                    if (p.DisableLiquidGlass) gs.CursorGlowEnabled = false;
                     if (f != null)
                     {
                         f.CustomThemeId = p.Id;
@@ -4891,7 +4891,7 @@ namespace GlassFolders
             sp.Children.Add(MakeIntSliderCard("Яркость свечения курсора", 0, 100, 1, s.CursorGlowIntensityPct, "%", delegate(int v) { s.CursorGlowIntensityPct = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
             sp.Children.Add(MakeIntSliderCard("Радиус пятна свечения", 80, 300, 1, s.CursorGlowRadius, "px", delegate(int v) { s.CursorGlowRadius = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
             if (s.RecentGlowColors == null) s.RecentGlowColors = new List<string>();
-            sp.Children.Add(MakeCompactColorRow("Цвет свечения курсора", string.IsNullOrWhiteSpace(s.CursorGlowHex) ? "#60A5FA" : s.CursorGlowHex, s.RecentGlowColors, delegate(string hex) { s.CursorGlowHex = hex; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            sp.Children.Add(MakeCompactColorRow("Цвет свечения курсора", string.IsNullOrWhiteSpace(s.CursorGlowHex) ? "#FFFFFF" : s.CursorGlowHex, s.RecentGlowColors, delegate(string hex) { s.CursorGlowHex = hex; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
 
             sp.Children.Add(MakeSectionHeader("Анимации и дополнительная физика"));
             sp.Children.Add(MakeSegmentedCard("Стиль открытия папки",
@@ -4952,7 +4952,7 @@ namespace GlassFolders
 
         private TextBlock MakeSectionHeader(string text)
         {
-            return new TextBlock { Text = text, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = StyleUtil.MakeBrush("#93C5FD", 1.0), Margin = new Thickness(0, 6, 0, 10) };
+            return new TextBlock { Text = text, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = StyleUtil.MakeBrush("#D4D4D8", 1.0), Margin = new Thickness(0, 6, 0, 10) };
         }
 
         private readonly List<Action> _colorRowRefreshers = new List<Action>();
@@ -4989,7 +4989,7 @@ namespace GlassFolders
 
         private UIElement MakeCompactColorRow(string label, string currentHex, List<string> customList, Action<string> onPick)
         {
-            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#17171B", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
             StackPanel sp = new StackPanel();
             DockPanel top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
             WrapPanel swatches = new WrapPanel();
@@ -5059,7 +5059,7 @@ namespace GlassFolders
 
             _colorRowRefreshers.Add(rebuildSwatches);
 
-            Border customBtn = StyleUtil.MakePillButton("🎨 Свой цвет", "#1E293B", "#3B82F6", delegate
+            Border customBtn = StyleUtil.MakePillButton("🎨 Свой цвет", "#222228", "#3A3A42", delegate
             {
                 string lastPicked = activeHex;
                 ModernColorPickerWindow picker = new ModernColorPickerWindow(activeHex, delegate(string liveHex)
@@ -5091,11 +5091,11 @@ namespace GlassFolders
 
         private UIElement MakeIntSliderCard(string label, int min, int max, int step, int val, string suffix, Action<int> onChange)
         {
-            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#17171B", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
             StackPanel sp = new StackPanel();
             DockPanel top = new DockPanel();
             int clamped = Math.Max(min, Math.Min(max, val));
-            TextBlock valText = new TextBlock { Text = string.Format("{0} {1}", clamped, suffix), Foreground = StyleUtil.MakeBrush("#60A5FA", 1.0), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            TextBlock valText = new TextBlock { Text = string.Format("{0} {1}", clamped, suffix), Foreground = StyleUtil.MakeBrush("#E4E4E7", 1.0), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
             DockPanel.SetDock(valText, Dock.Right);
             top.Children.Add(valText);
             top.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5 });
@@ -5115,11 +5115,11 @@ namespace GlassFolders
 
         private UIElement MakeSegmentedCard(string label, string[] titles, string[] values, string currentVal, Action<string> onSelect)
         {
-            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 8) };
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#17171B", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 8) };
             StackPanel sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8) });
 
-            Border pillTrack = new Border { CornerRadius = new CornerRadius(10), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), Padding = new Thickness(3) };
+            Border pillTrack = new Border { CornerRadius = new CornerRadius(10), Background = StyleUtil.MakeBrush("#0A0A0C", 1.0), Padding = new Thickness(3) };
             Grid g = new Grid();
             List<Border> btns = new List<Border>();
             string activeVal = currentVal;
@@ -5129,9 +5129,9 @@ namespace GlassFolders
                 for (int i = 0; i < btns.Count; i++)
                 {
                     bool isSel = values[i] == activeVal;
-                    btns[i].Background = isSel ? StyleUtil.MakeBrush("#3B82F6", 1.0) : WpfBrushes.Transparent;
+                    btns[i].Background = isSel ? StyleUtil.MakeBrush("#F4F4F5", 1.0) : WpfBrushes.Transparent;
                     TextBlock tb = btns[i].Child as TextBlock;
-                    if (tb != null) tb.Foreground = isSel ? WpfBrushes.White : StyleUtil.MakeBrush("#94A3B8", 1.0);
+                    if (tb != null) tb.Foreground = isSel ? StyleUtil.MakeBrush("#09090B", 1.0) : StyleUtil.MakeBrush("#8E8E93", 1.0);
                 }
             };
 
@@ -5151,11 +5151,11 @@ namespace GlassFolders
 
         private UIElement MakeSegmentedGridCard(string label, string[] titles, string[] values, int cols, string currentVal, Action<string> onSelect)
         {
-            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 8) };
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#17171B", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 8) };
             StackPanel sp = new StackPanel();
             sp.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8) });
 
-            Border pillTrack = new Border { CornerRadius = new CornerRadius(10), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), Padding = new Thickness(3) };
+            Border pillTrack = new Border { CornerRadius = new CornerRadius(10), Background = StyleUtil.MakeBrush("#0A0A0C", 1.0), Padding = new Thickness(3) };
             Grid g = new Grid();
             int rows = (titles.Length + cols - 1) / cols;
             for (int c = 0; c < cols; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -5169,9 +5169,9 @@ namespace GlassFolders
                 for (int i = 0; i < btns.Count; i++)
                 {
                     bool isSel = values[i] == activeVal;
-                    btns[i].Background = isSel ? StyleUtil.MakeBrush("#3B82F6", 1.0) : WpfBrushes.Transparent;
+                    btns[i].Background = isSel ? StyleUtil.MakeBrush("#F4F4F5", 1.0) : WpfBrushes.Transparent;
                     TextBlock tb = btns[i].Child as TextBlock;
-                    if (tb != null) tb.Foreground = isSel ? WpfBrushes.White : StyleUtil.MakeBrush("#94A3B8", 1.0);
+                    if (tb != null) tb.Foreground = isSel ? StyleUtil.MakeBrush("#09090B", 1.0) : StyleUtil.MakeBrush("#8E8E93", 1.0);
                 }
             };
 
@@ -5194,19 +5194,19 @@ namespace GlassFolders
         private UIElement MakeToggleSwitchCard(string title, string desc, bool initialState, Action<bool> onChange)
         {
             bool state = initialState;
-            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 0, 0, 8), Cursor = WpfCursors.Hand };
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#17171B", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 0, 0, 8), Cursor = WpfCursors.Hand };
             DockPanel dp = new DockPanel();
             Border pill = new Border { Width = 42, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(3), VerticalAlignment = WpfVerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             Ellipse knob = new Ellipse { Width = 18, Height = 18, Fill = WpfBrushes.White };
             pill.Child = knob;
 
-            Action updateSwitch = delegate { pill.Background = StyleUtil.MakeBrush(state ? "#3B82F6" : "#334155", 1.0); knob.HorizontalAlignment = state ? WpfHorizontalAlignment.Right : WpfHorizontalAlignment.Left; };
+            Action updateSwitch = delegate { pill.Background = StyleUtil.MakeBrush(state ? "#F4F4F5" : "#2A2A30", 1.0); knob.Fill = StyleUtil.MakeBrush(state ? "#09090B" : "#A1A1AA", 1.0); knob.HorizontalAlignment = state ? WpfHorizontalAlignment.Right : WpfHorizontalAlignment.Left; };
             updateSwitch();
             DockPanel.SetDock(pill, Dock.Right); dp.Children.Add(pill);
 
             StackPanel txt = new StackPanel();
             txt.Children.Add(new TextBlock { Text = title, Foreground = WpfBrushes.White, FontSize = 13, FontWeight = FontWeights.Medium });
-            txt.Children.Add(new TextBlock { Text = desc, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            txt.Children.Add(new TextBlock { Text = desc, Foreground = StyleUtil.MakeBrush("#8E8E93", 1.0), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             dp.Children.Add(txt);
 
             card.MouseLeftButtonUp += delegate { state = !state; updateSwitch(); onChange(state); };
