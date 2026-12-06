@@ -2,7 +2,7 @@
 
 
 
-**[⬇️ Скачать Super Folders.zip (последняя версия)](../../releases/latest/download/Super.Folders.zip)** · [Все релизы](../../releases/latest)
+**[⬇️ Скачать Super Folders.zip (последняя версия)](../../releases/latest/download/Super_Folders.zip)** · [Все релизы](../../releases/latest)
 
 
 
