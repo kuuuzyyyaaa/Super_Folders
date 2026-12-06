@@ -2,7 +2,7 @@
 
 
 
-**\[suspicious link removed\]** · \[suspicious link removed\]
+**[⬇️ Скачать Super Folders.zip (последняя версия)](../../releases/latest/download/Super.Folders.zip)** · [Все релизы](../../releases/latest)
 
 
 
@@ -172,7 +172,7 @@
 
 
 
-1. Скачай **\[suspicious link removed\]** (или перейди в раздел **\[suspicious link removed\]**).
+1. Скачай **[`Super Folders.zip`](../../releases/latest/download/Super.Folders.zip)** (или перейди в раздел **[Releases](../../releases/latest)**).
 
 
 
