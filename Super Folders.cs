@@ -1,0 +1,5095 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
+using System.IO.Pipes;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using System.Xml.Serialization;
+using Microsoft.Win32;
+
+using WpfApplication = System.Windows.Application;
+using WpfBrushes = System.Windows.Media.Brushes;
+using WpfColor = System.Windows.Media.Color;
+using WpfColorConverter = System.Windows.Media.ColorConverter;
+using WpfPoint = System.Windows.Point;
+using WpfOrientation = System.Windows.Controls.Orientation;
+using WpfHorizontalAlignment = System.Windows.HorizontalAlignment;
+using WpfVerticalAlignment = System.Windows.VerticalAlignment;
+using WpfDataFormats = System.Windows.DataFormats;
+using WpfDataObject = System.Windows.DataObject;
+using WpfDragEventArgs = System.Windows.DragEventArgs;
+using WpfDragDropEffects = System.Windows.DragDropEffects;
+using WpfCursors = System.Windows.Input.Cursors;
+using WpfMessageBox = System.Windows.MessageBox;
+using WpfFontFamily = System.Windows.Media.FontFamily;
+using WinForms = System.Windows.Forms;
+using IOPath = System.IO.Path;
+
+namespace GlassFolders
+{
+    // ==================== DATA MODELS ====================
+
+    public class AppConfig
+    {
+        public GlobalSettings Settings { get; set; }
+        public List<FolderData> Folders { get; set; }
+
+        public AppConfig()
+        {
+            Settings = new GlobalSettings();
+            Folders = new List<FolderData>();
+        }
+    }
+
+    public class GlobalSettings
+    {
+        public string ThemeId { get; set; }
+        public string BgHex { get; set; }
+        public string PopupBgHex { get; set; }
+        // 0% = matte/solid, 100% = ultra-transparent (barely visible glass)
+        public int BgTransparencyPct { get; set; }
+        public int PopupTransparencyPct { get; set; }
+        public string BorderHex { get; set; }
+        public double BorderThickness { get; set; }
+        public string AccentHex { get; set; }
+        public string TextHex { get; set; }
+        public int CornerRadius { get; set; }
+
+        // Icon-count based sizing (ZERO empty gaps!)
+        public int ClosedCols { get; set; }     // 2..6 icons wide
+        public int ClosedRows { get; set; }     // 2..6 icons tall
+        public int ClosedCellPx { get; set; }   // 22..44 px per mini-icon cell
+        public int OpenCols { get; set; }       // 2..7 icons wide
+        public int OpenRows { get; set; }       // 1..5 icons tall
+        public int IconSize { get; set; }       // 30..50 px inside open folder
+
+        public int LabelFontSize { get; set; }
+        public bool ShowLabel { get; set; }
+        public bool LabelBackdrop { get; set; }
+
+        // Liquid Glass, Cursor Glow & Jelly Physics
+        public bool LiquidGlassEnabled { get; set; }
+        public int LiquidSheenPct { get; set; }
+        public bool CursorGlowEnabled { get; set; }
+        public int CursorGlowIntensityPct { get; set; }
+        public int CursorGlowRadius { get; set; }
+        public string CursorGlowHex { get; set; }
+        public bool IconHoverZoom { get; set; }
+        public bool TileHoverZoom { get; set; }
+        public bool JellyEffectEnabled { get; set; }
+
+        // Animation & Behavior
+        public string AnimStyle { get; set; } // "smooth", "slide", "none"
+        public string OpenPosition { get; set; } // "bottom", "top", "left", "right", "center"
+        public int AnimDurationMs { get; set; }
+        public bool OpenOnHover { get; set; }
+        public int HoverDelayMs { get; set; }
+        public string SnapMode { get; set; } // "fine", "medium", "off"
+        public bool LockPositions { get; set; }
+        public bool LaunchAtStartup { get; set; }
+        public string TrashZonePosition { get; set; } // top, bottom, left, right, topleft, topright, bottomleft, bottomright
+        public int TrashZoneScalePct { get; set; }      // 70..150
+        public List<string> RecentBgColors { get; set; }
+        public List<string> RecentBorderColors { get; set; }
+        public List<string> RecentTextColors { get; set; }
+        public List<string> RecentGlowColors { get; set; }
+
+        public GlobalSettings()
+        {
+            ThemeId = "obsidian";
+            BgHex = "#111625";
+            PopupBgHex = "#13192B";
+            BgTransparencyPct = 30;
+            PopupTransparencyPct = 20;
+            BorderHex = "#FFFFFF";
+            BorderThickness = 1.0;
+            AccentHex = "#60A5FA";
+            TextHex = "#F8FAFC";
+            CornerRadius = 15;
+
+            ClosedCols = 2;
+            ClosedRows = 2;
+            ClosedCellPx = 25;
+            OpenCols = 4;
+            OpenRows = 3;
+            IconSize = 40;
+
+            LabelFontSize = 11;
+            ShowLabel = true;
+            LabelBackdrop = false;
+
+            LiquidGlassEnabled = true;
+            LiquidSheenPct = 70;
+            CursorGlowEnabled = true;
+            CursorGlowIntensityPct = 40;
+            CursorGlowRadius = 180;
+            CursorGlowHex = "#60A5FA";
+            IconHoverZoom = true;
+            TileHoverZoom = true;
+            JellyEffectEnabled = false;
+
+            AnimStyle = "smooth";
+            OpenPosition = "bottom";
+            AnimDurationMs = 200;
+            OpenOnHover = false;
+            HoverDelayMs = 600;
+            SnapMode = "desktop";
+            LockPositions = false;
+            LaunchAtStartup = true;
+            TrashZonePosition = "top";
+            TrashZoneScalePct = 100;
+            RecentBgColors = new List<string>();
+            RecentBorderColors = new List<string>();
+            RecentTextColors = new List<string>();
+            RecentGlowColors = new List<string>();
+        }
+    }
+
+    public class FolderData
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public double X { get; set; }
+        public double Y { get; set; }
+
+        // Optional per-folder overrides (<=0 or empty = use global)
+        public int CustomClosedCols { get; set; }
+        public int CustomClosedRows { get; set; }
+        public int CustomClosedCellPx { get; set; }
+        public int CustomOpenCols { get; set; }
+        public int CustomOpenRows { get; set; }
+        public int CustomCornerRadius { get; set; }
+        public string CustomBgHex { get; set; }
+        public string CustomAccentHex { get; set; }
+        public string CustomTextHex { get; set; }
+        public string CustomThemeId { get; set; }
+        public int CustomBgTransparencyPct { get; set; }
+        public int CustomPopupTransparencyPct { get; set; }
+
+        public string SortMode { get; set; } // "manual", "az", "za", "date", "size"
+        public List<AppEntry> Items { get; set; }
+
+        public FolderData()
+        {
+            Id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            Name = "Папка";
+            X = 32;
+            Y = 32;
+            CustomClosedCols = 0;
+            CustomClosedRows = 0;
+            CustomClosedCellPx = 0;
+            CustomOpenCols = 0;
+            CustomOpenRows = 0;
+            CustomCornerRadius = -1;
+            CustomBgHex = "";
+            CustomAccentHex = "";
+            CustomTextHex = "";
+            CustomThemeId = "";
+            CustomBgTransparencyPct = -1;
+            CustomPopupTransparencyPct = -1;
+            SortMode = "manual";
+            Items = new List<AppEntry>();
+        }
+    }
+
+    public class AppEntry
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Target { get; set; }
+        public bool IsUrl { get; set; }
+        public bool StoredInVault { get; set; }
+        public bool IsDirectory { get; set; }
+        public string OriginalDir { get; set; }
+        public int OrigDesktopX { get; set; }
+        public int OrigDesktopY { get; set; }
+        public bool HasOrigDesktopPos { get; set; }
+
+        public AppEntry()
+        {
+            Id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            Name = "";
+            Target = "";
+            IsUrl = false;
+            StoredInVault = false;
+            IsDirectory = false;
+            OriginalDir = "";
+        }
+    }
+
+    public class ThemePreset
+    {
+        public string Id;
+        public string Name;
+        public string Desc;
+        public string BgHex;
+        public string PopupBgHex;
+        public int BgTransparencyPct;
+        public int PopupTransparencyPct;
+        public string AccentHex;
+        public string TextHex;
+        public bool DisableLiquidGlass;
+    }
+
+    // ==================== WIN32 HELPERS ====================
+
+    public static class Win32Native
+    {
+        public static readonly IntPtr HWND_BOTTOM = new IntPtr(1);
+        public const uint SWP_NOSIZE = 0x0001;
+        public const uint SWP_NOMOVE = 0x0002;
+        public const uint SWP_NOACTIVATE = 0x0010;
+        public const int WM_WINDOWPOSCHANGING = 0x0046;
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct WINDOWPOS
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public uint flags;
+        }
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [DllImport("kernel32.dll", EntryPoint = "SetProcessWorkingSetSize", ExactSpelling = true, CharSet = CharSet.Ansi, SetLastError = true)]
+        public static extern bool SetProcessWorkingSetSize(IntPtr process, IntPtr minimumWorkingSetSize, IntPtr maximumWorkingSetSize);
+
+        private const uint SHGFI_ICON = 0x000000100;
+        private const uint SHGFI_LARGEICON = 0x000000000;
+        private const uint SHGFI_USEFILEATTRIBUTES = 0x000000010;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+        private struct SHFILEINFO
+        {
+            public IntPtr hIcon;
+            public int iIcon;
+            public uint dwAttributes;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string szDisplayName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)]
+            public string szTypeName;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Auto)]
+        private static extern IntPtr SHGetFileInfo(string pszPath, uint dwFileAttributes, ref SHFILEINFO psfi, uint cbFileInfo, uint uFlags);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
+        private const uint FO_DELETE = 0x0003;
+        private const ushort FOF_SILENT = 0x0004;
+        private const ushort FOF_NOCONFIRMATION = 0x0010;
+        private const ushort FOF_ALLOWUNDO = 0x0040;
+        private const ushort FOF_NOERRORUI = 0x0400;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct SHFILEOPSTRUCT
+        {
+            public IntPtr hwnd;
+            public uint wFunc;
+            public string pFrom;
+            public string pTo;
+            public ushort fFlags;
+            [MarshalAs(UnmanagedType.Bool)]
+            public bool fAnyOperationsAborted;
+            public IntPtr hNameMappings;
+            public string lpszProgressTitle;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern int SHFileOperation(ref SHFILEOPSTRUCT FileOp);
+
+        public static bool SendToRecycleBin(string path)
+        {
+            try
+            {
+                SHFILEOPSTRUCT op = new SHFILEOPSTRUCT();
+                op.wFunc = FO_DELETE;
+                op.pFrom = path + "\0\0";
+                op.fFlags = (ushort)(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI);
+                return SHFileOperation(ref op) == 0;
+            }
+            catch { return false; }
+        }
+
+        private static readonly Dictionary<string, ImageSource> IconCache = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
+
+        public static void SendToDesktopLayer(Window win)
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(win).Handle;
+                if (hwnd != IntPtr.Zero) SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            catch { }
+        }
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindow(string lpClassName, string lpWindowName);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern IntPtr FindWindowEx(IntPtr hwndParent, IntPtr hwndChildAfter, string lpszClass, string lpszWindow);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendMessage(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern int GetSystemMetrics(int nIndex);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
+        private static extern IntPtr VirtualAllocEx(IntPtr hProcess, IntPtr lpAddress, uint dwSize, uint flAllocationType, uint flProtect);
+
+        [DllImport("kernel32.dll", SetLastError = true, ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool VirtualFreeEx(IntPtr hProcess, IntPtr lpAddress, uint dwSize, uint dwFreeType);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool WriteProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, IntPtr lpBuffer, uint nSize, out IntPtr lpNumberOfBytesWritten);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ReadProcessMemory(IntPtr hProcess, IntPtr lpBaseAddress, IntPtr lpBuffer, uint nSize, out IntPtr lpNumberOfBytesRead);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool ClientToScreen(IntPtr hWnd, ref LVPOINT lpPoint);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LVPOINT
+        {
+            public int X;
+            public int Y;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LVRECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LVITEMW
+        {
+            public uint mask;
+            public int iItem;
+            public int iSubItem;
+            public uint state;
+            public uint stateMask;
+            public IntPtr pszText;
+            public int cchTextMax;
+            public int iImage;
+            public IntPtr lParam;
+            public int iIndent;
+            public int iGroupId;
+            public uint cColumns;
+            public IntPtr puColumns;
+            public IntPtr piColFmt;
+            public int iGroup;
+        }
+
+        public static IntPtr GetDesktopListViewHandle()
+        {
+            try
+            {
+                IntPtr progman = FindWindow("Progman", null);
+                IntPtr defView = progman != IntPtr.Zero ? FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null) : IntPtr.Zero;
+                if (defView == IntPtr.Zero)
+                {
+                    EnumWindows(delegate(IntPtr topHandle, IntPtr lParam)
+                    {
+                        IntPtr p = FindWindowEx(topHandle, IntPtr.Zero, "SHELLDLL_DefView", null);
+                        if (p != IntPtr.Zero) { defView = p; return false; }
+                        return true;
+                    }, IntPtr.Zero);
+                }
+                if (defView == IntPtr.Zero) return IntPtr.Zero;
+                IntPtr lv = FindWindowEx(defView, IntPtr.Zero, "SysListView32", "FolderView");
+                if (lv == IntPtr.Zero) lv = FindWindowEx(defView, IntPtr.Zero, "SysListView32", null);
+                return lv;
+            }
+            catch { return IntPtr.Zero; }
+        }
+
+        public static void GetDesktopDpiScale(out double dpiX, out double dpiY)
+        {
+            dpiX = 1.0; dpiY = 1.0;
+            try
+            {
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero))
+                {
+                    if (g.DpiX > 0) dpiX = g.DpiX / 96.0;
+                    if (g.DpiY > 0) dpiY = g.DpiY / 96.0;
+                }
+            }
+            catch { }
+        }
+
+        public static Dictionary<string, WpfPoint> GetDesktopIconPositions()
+        {
+            Dictionary<string, WpfPoint> result = new Dictionary<string, WpfPoint>(StringComparer.OrdinalIgnoreCase);
+            IntPtr lv = GetDesktopListViewHandle();
+            if (lv == IntPtr.Zero) return result;
+
+            int count = (int)SendMessage(lv, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64(); // LVM_GETITEMCOUNT
+            if (count <= 0 || count > 2000) return result;
+
+            uint pid;
+            GetWindowThreadProcessId(lv, out pid);
+            if (pid == 0) return result;
+
+            IntPtr hProc = OpenProcess(0x0008 | 0x0010 | 0x0020, false, pid); // VM_OPERATION | VM_READ | VM_WRITE
+            if (hProc == IntPtr.Zero) return result;
+
+            double dpiX, dpiY;
+            GetDesktopDpiScale(out dpiX, out dpiY);
+
+            int rcSize = Marshal.SizeOf(typeof(LVRECT));
+            int lviSize = Marshal.SizeOf(typeof(LVITEMW));
+            int textChars = 260;
+            int textBytes = textChars * 2;
+            uint totalAlloc = (uint)(rcSize + lviSize + textBytes + 32);
+
+            IntPtr remoteMem = IntPtr.Zero;
+            IntPtr localRc = IntPtr.Zero;
+            IntPtr localLvi = IntPtr.Zero;
+            IntPtr localText = IntPtr.Zero;
+
+            try
+            {
+                remoteMem = VirtualAllocEx(hProc, IntPtr.Zero, totalAlloc, 0x1000 | 0x2000, 0x04);
+                if (remoteMem == IntPtr.Zero) return result;
+
+                IntPtr remoteRc = remoteMem;
+                IntPtr remoteLvi = new IntPtr(remoteMem.ToInt64() + rcSize + 8);
+                IntPtr remoteText = new IntPtr(remoteLvi.ToInt64() + lviSize + 8);
+
+                localRc = Marshal.AllocHGlobal(rcSize);
+                localLvi = Marshal.AllocHGlobal(lviSize);
+                localText = Marshal.AllocHGlobal(textBytes);
+
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr bytesIO;
+                    LVITEMW lvi = new LVITEMW();
+                    lvi.mask = 0x0001; // LVIF_TEXT
+                    lvi.iItem = i;
+                    lvi.iSubItem = 0;
+                    lvi.pszText = remoteText;
+                    lvi.cchTextMax = textChars;
+
+                    Marshal.StructureToPtr(lvi, localLvi, false);
+                    WriteProcessMemory(hProc, remoteLvi, localLvi, (uint)lviSize, out bytesIO);
+
+                    int len = (int)SendMessage(lv, 0x1073, new IntPtr(i), remoteLvi).ToInt64(); // LVM_GETITEMTEXTW
+                    if (len <= 0) continue;
+
+                    if (!ReadProcessMemory(hProc, remoteText, localText, (uint)textBytes, out bytesIO)) continue;
+                    string name = Marshal.PtrToStringUni(localText);
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+
+                    LVRECT reqRc = new LVRECT { Left = 1, Top = 0, Right = 0, Bottom = 0 }; // LVIR_ICON = 1
+                    Marshal.StructureToPtr(reqRc, localRc, false);
+                    WriteProcessMemory(hProc, remoteRc, localRc, (uint)rcSize, out bytesIO);
+
+                    IntPtr ok = SendMessage(lv, 0x100E, new IntPtr(i), remoteRc); // LVM_GETITEMRECT
+                    if (ok == IntPtr.Zero) continue;
+                    if (!ReadProcessMemory(hProc, remoteRc, localRc, (uint)rcSize, out bytesIO)) continue;
+                    LVRECT rc = (LVRECT)Marshal.PtrToStructure(localRc, typeof(LVRECT));
+
+                    LVPOINT tl = new LVPOINT { X = rc.Left, Y = rc.Top };
+                    LVPOINT br = new LVPOINT { X = rc.Right, Y = rc.Bottom };
+                    ClientToScreen(lv, ref tl);
+                    ClientToScreen(lv, ref br);
+
+                    double centerX = ((tl.X + br.X) / 2.0) / dpiX;
+                    double topY = tl.Y / dpiY;
+
+                    if (!result.ContainsKey(name))
+                    {
+                        result[name] = new WpfPoint(centerX, topY);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                if (localRc != IntPtr.Zero) Marshal.FreeHGlobal(localRc);
+                if (localLvi != IntPtr.Zero) Marshal.FreeHGlobal(localLvi);
+                if (localText != IntPtr.Zero) Marshal.FreeHGlobal(localText);
+                if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, 0, 0x8000);
+                CloseHandle(hProc);
+            }
+            return result;
+        }
+
+        private static double _cachedDeskCellW = 0;
+        private static double _cachedDeskCellH = 0;
+        private static double _cachedDeskOffX = 0;
+        private static double _cachedDeskOffY = 0;
+        private static DateTime _deskGridLastRead = DateTime.MinValue;
+
+        public static void GetDesktopGridMetrics(out double cellW, out double cellH, out double offX, out double offY)
+        {
+            if (_cachedDeskCellW > 20 && (DateTime.UtcNow - _deskGridLastRead).TotalSeconds < 10)
+            {
+                cellW = _cachedDeskCellW; cellH = _cachedDeskCellH; offX = _cachedDeskOffX; offY = _cachedDeskOffY;
+                return;
+            }
+
+            double dpiX, dpiY;
+            GetDesktopDpiScale(out dpiX, out dpiY);
+
+            double cw = 75.0, ch = 100.0;
+            try
+            {
+                IntPtr lv = GetDesktopListViewHandle();
+                if (lv != IntPtr.Zero)
+                {
+                    long sp = SendMessage(lv, 0x1033, IntPtr.Zero, IntPtr.Zero).ToInt64(); // LVM_GETITEMSPACING
+                    int pxW = (int)(sp & 0xFFFF);
+                    int pxH = (int)((sp >> 16) & 0xFFFF);
+                    if (pxW >= 32 && pxW <= 400) cw = pxW / dpiX;
+                    if (pxH >= 32 && pxH <= 400) ch = pxH / dpiY;
+                }
+                else
+                {
+                    int smW = GetSystemMetrics(38); // SM_CXICONSPACING
+                    int smH = GetSystemMetrics(39); // SM_CYICONSPACING
+                    if (smW >= 32 && smW <= 400) cw = smW / dpiX;
+                    if (smH >= 32 && smH <= 400) ch = smH / dpiY;
+                }
+            }
+            catch { }
+
+            double ox = cw / 2.0, oy = 8.0;
+            try
+            {
+                Dictionary<string, WpfPoint> icons = GetDesktopIconPositions();
+                if (icons.Count > 0)
+                {
+                    List<double> xs = new List<double>();
+                    List<double> ys = new List<double>();
+                    foreach (WpfPoint p in icons.Values)
+                    {
+                        if (p.X > 0 && p.Y >= 0 && p.X < 6000 && p.Y < 4000)
+                        {
+                            xs.Add(p.X);
+                            ys.Add(p.Y);
+                        }
+                    }
+                    xs.Sort();
+                    ys.Sort();
+
+                    double minDx = double.MaxValue;
+                    for (int i = 1; i < xs.Count; i++)
+                    {
+                        double d = xs[i] - xs[i - 1];
+                        if (d >= 42.0 && d < minDx) minDx = d;
+                    }
+                    if (minDx < 400.0) cw = minDx;
+
+                    double minDy = double.MaxValue;
+                    for (int i = 1; i < ys.Count; i++)
+                    {
+                        double d = ys[i] - ys[i - 1];
+                        if (d >= 52.0 && d < minDy) minDy = d;
+                    }
+                    if (minDy < 400.0) ch = minDy;
+
+                    if (xs.Count > 0 && ys.Count > 0)
+                    {
+                        ox = ((xs[0] % cw) + cw) % cw;
+                        oy = ((ys[0] % ch) + ch) % ch;
+                    }
+                }
+            }
+            catch { }
+
+            _cachedDeskCellW = cw; _cachedDeskCellH = ch;
+            _cachedDeskOffX = ox; _cachedDeskOffY = oy;
+            _deskGridLastRead = DateTime.UtcNow;
+
+            cellW = cw; cellH = ch; offX = ox; offY = oy;
+        }
+
+        public static Dictionary<string, System.Drawing.Point> SnapshotDesktopRawPositions()
+        {
+            Dictionary<string, System.Drawing.Point> result = new Dictionary<string, System.Drawing.Point>(StringComparer.OrdinalIgnoreCase);
+            IntPtr lv = GetDesktopListViewHandle();
+            if (lv == IntPtr.Zero) return result;
+
+            int count = (int)SendMessage(lv, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64(); // LVM_GETITEMCOUNT
+            if (count <= 0 || count > 2000) return result;
+
+            uint pid;
+            GetWindowThreadProcessId(lv, out pid);
+            if (pid == 0) return result;
+
+            IntPtr hProc = OpenProcess(0x0008 | 0x0010 | 0x0020, false, pid);
+            if (hProc == IntPtr.Zero) return result;
+
+            int ptSize = Marshal.SizeOf(typeof(LVPOINT));
+            int lviSize = Marshal.SizeOf(typeof(LVITEMW));
+            int textChars = 260;
+            int textBytes = textChars * 2;
+            uint totalAlloc = (uint)(ptSize + lviSize + textBytes + 32);
+
+            IntPtr remoteMem = IntPtr.Zero;
+            IntPtr localPt = IntPtr.Zero;
+            IntPtr localLvi = IntPtr.Zero;
+            IntPtr localText = IntPtr.Zero;
+
+            try
+            {
+                remoteMem = VirtualAllocEx(hProc, IntPtr.Zero, totalAlloc, 0x1000 | 0x2000, 0x04);
+                if (remoteMem == IntPtr.Zero) return result;
+
+                IntPtr remotePt = remoteMem;
+                IntPtr remoteLvi = new IntPtr(remoteMem.ToInt64() + ptSize + 8);
+                IntPtr remoteText = new IntPtr(remoteLvi.ToInt64() + lviSize + 8);
+
+                localPt = Marshal.AllocHGlobal(ptSize);
+                localLvi = Marshal.AllocHGlobal(lviSize);
+                localText = Marshal.AllocHGlobal(textBytes);
+
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr bytesIO;
+                    LVITEMW lvi = new LVITEMW();
+                    lvi.mask = 0x0001;
+                    lvi.iItem = i;
+                    lvi.iSubItem = 0;
+                    lvi.pszText = remoteText;
+                    lvi.cchTextMax = textChars;
+
+                    Marshal.StructureToPtr(lvi, localLvi, false);
+                    WriteProcessMemory(hProc, remoteLvi, localLvi, (uint)lviSize, out bytesIO);
+
+                    int len = (int)SendMessage(lv, 0x1073, new IntPtr(i), remoteLvi).ToInt64();
+                    if (len <= 0) continue;
+
+                    if (!ReadProcessMemory(hProc, remoteText, localText, (uint)textBytes, out bytesIO)) continue;
+                    string name = Marshal.PtrToStringUni(localText);
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+
+                    SendMessage(lv, 0x1010, new IntPtr(i), remotePt); // LVM_GETITEMPOSITION
+                    if (!ReadProcessMemory(hProc, remotePt, localPt, (uint)ptSize, out bytesIO)) continue;
+                    LVPOINT pt = (LVPOINT)Marshal.PtrToStructure(localPt, typeof(LVPOINT));
+
+                    if (!result.ContainsKey(name))
+                    {
+                        result[name] = new System.Drawing.Point(pt.X, pt.Y);
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                if (localPt != IntPtr.Zero) Marshal.FreeHGlobal(localPt);
+                if (localLvi != IntPtr.Zero) Marshal.FreeHGlobal(localLvi);
+                if (localText != IntPtr.Zero) Marshal.FreeHGlobal(localText);
+                if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, 0, 0x8000);
+                CloseHandle(hProc);
+            }
+            return result;
+        }
+
+        public static void PreserveAndRestoreDesktopIcons(
+            Dictionary<string, System.Drawing.Point> beforeSnapshot,
+            Dictionary<string, System.Drawing.Point> preferredPositions,
+            int expectedAddedCount)
+        {
+            if (beforeSnapshot == null || beforeSnapshot.Count == 0 || expectedAddedCount <= 0) return;
+            IntPtr lv = GetDesktopListViewHandle();
+            if (lv == IntPtr.Zero) return;
+
+            int targetCount = beforeSnapshot.Count + expectedAddedCount;
+            int count = 0;
+            for (int w = 0; w < 14; w++)
+            {
+                Thread.Sleep(85);
+                count = (int)SendMessage(lv, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64();
+                if (count >= targetCount) break;
+            }
+            Thread.Sleep(160);
+            count = (int)SendMessage(lv, 0x1004, IntPtr.Zero, IntPtr.Zero).ToInt64();
+            if (count <= 0 || count > 2000) return;
+
+            // Measure physical-pixel cell step & grid origin from existing icons
+            int cellW = 75, cellH = 100;
+            try
+            {
+                long sp = SendMessage(lv, 0x1033, IntPtr.Zero, IntPtr.Zero).ToInt64();
+                int sw = (int)(sp & 0xFFFF);
+                int sh = (int)((sp >> 16) & 0xFFFF);
+                if (sw >= 32 && sw <= 400) cellW = sw;
+                if (sh >= 32 && sh <= 400) cellH = sh;
+            }
+            catch { }
+
+            List<int> xs = new List<int>();
+            List<int> ys = new List<int>();
+            foreach (System.Drawing.Point p in beforeSnapshot.Values)
+            {
+                if (p.X >= 0 && p.Y >= 0 && p.X < 6000 && p.Y < 4000)
+                {
+                    xs.Add(p.X); ys.Add(p.Y);
+                }
+            }
+            xs.Sort(); ys.Sort();
+            int minDx = int.MaxValue;
+            for (int i = 1; i < xs.Count; i++) { int d = xs[i] - xs[i - 1]; if (d >= 42 && d < minDx) minDx = d; }
+            if (minDx < 400) cellW = minDx;
+
+            int minDy = int.MaxValue;
+            for (int i = 1; i < ys.Count; i++) { int d = ys[i] - ys[i - 1]; if (d >= 52 && d < minDy) minDy = d; }
+            if (minDy < 400) cellH = minDy;
+
+            int ox = xs.Count > 0 ? ((xs[0] % cellW) + cellW) % cellW : 2;
+            int oy = ys.Count > 0 ? ((ys[0] % cellH) + cellH) % cellH : 2;
+
+            // Strict visible screen working-area bounds — NEVER place any icon off-screen!
+            System.Drawing.Rectangle wa = WinForms.Screen.PrimaryScreen.WorkingArea;
+            int maxCols = Math.Max(2, (wa.Width - ox - 16) / cellW);
+            int maxRows = Math.Max(2, (wa.Height - oy - 16) / cellH);
+
+            HashSet<long> occupied = new HashSet<long>();
+            foreach (System.Drawing.Point p in beforeSnapshot.Values)
+            {
+                if (p.X < 0 || p.Y < 0) continue;
+                int col = (int)Math.Round((double)(p.X - ox) / cellW);
+                int row = (int)Math.Round((double)(p.Y - oy) / cellH);
+                if (col >= 0 && row >= 0) occupied.Add(((long)col << 16) | (uint)row);
+            }
+
+            uint pid;
+            GetWindowThreadProcessId(lv, out pid);
+            if (pid == 0) return;
+
+            IntPtr hProc = OpenProcess(0x0008 | 0x0010 | 0x0020, false, pid);
+            if (hProc == IntPtr.Zero) return;
+
+            int ptSize = Marshal.SizeOf(typeof(LVPOINT));
+            int lviSize = Marshal.SizeOf(typeof(LVITEMW));
+            int textChars = 260;
+            int textBytes = textChars * 2;
+            uint totalAlloc = (uint)(ptSize + lviSize + textBytes + 32);
+
+            IntPtr remoteMem = IntPtr.Zero;
+            IntPtr localPt = IntPtr.Zero;
+            IntPtr localLvi = IntPtr.Zero;
+            IntPtr localText = IntPtr.Zero;
+
+            try
+            {
+                remoteMem = VirtualAllocEx(hProc, IntPtr.Zero, totalAlloc, 0x1000 | 0x2000, 0x04);
+                if (remoteMem == IntPtr.Zero) return;
+
+                IntPtr remotePt = remoteMem;
+                IntPtr remoteLvi = new IntPtr(remoteMem.ToInt64() + ptSize + 8);
+                IntPtr remoteText = new IntPtr(remoteLvi.ToInt64() + lviSize + 8);
+
+                localPt = Marshal.AllocHGlobal(ptSize);
+                localLvi = Marshal.AllocHGlobal(lviSize);
+                localText = Marshal.AllocHGlobal(textBytes);
+
+                List<KeyValuePair<int, string>> newIcons = new List<KeyValuePair<int, string>>();
+                Dictionary<int, System.Drawing.Point> pinBack = new Dictionary<int, System.Drawing.Point>();
+
+                for (int i = 0; i < count; i++)
+                {
+                    IntPtr bytesIO;
+                    LVITEMW lvi = new LVITEMW();
+                    lvi.mask = 0x0001;
+                    lvi.iItem = i;
+                    lvi.iSubItem = 0;
+                    lvi.pszText = remoteText;
+                    lvi.cchTextMax = textChars;
+
+                    Marshal.StructureToPtr(lvi, localLvi, false);
+                    WriteProcessMemory(hProc, remoteLvi, localLvi, (uint)lviSize, out bytesIO);
+
+                    int len = (int)SendMessage(lv, 0x1073, new IntPtr(i), remoteLvi).ToInt64();
+                    if (len <= 0) continue;
+
+                    if (!ReadProcessMemory(hProc, remoteText, localText, (uint)textBytes, out bytesIO)) continue;
+                    string name = Marshal.PtrToStringUni(localText);
+                    if (string.IsNullOrWhiteSpace(name)) continue;
+
+                    System.Drawing.Point origPt;
+                    if (beforeSnapshot.TryGetValue(name, out origPt))
+                    {
+                        pinBack[i] = origPt;
+                    }
+                    else
+                    {
+                        newIcons.Add(new KeyValuePair<int, string>(i, name));
+                    }
+                }
+
+                // 1) Place each newly restored icon back on its exact original Desktop spot (if saved & free),
+                //    otherwise in the first free cell strictly INSIDE the visible screen!
+                int scanCol = 0, scanRow = 0;
+                foreach (KeyValuePair<int, string> item in newIcons)
+                {
+                    int targetX = -1, targetY = -1;
+                    System.Drawing.Point pref;
+                    if (preferredPositions != null && preferredPositions.TryGetValue(item.Value, out pref))
+                    {
+                        if (pref.X >= wa.Left && pref.X <= wa.Right - cellW && pref.Y >= wa.Top && pref.Y <= wa.Bottom - cellH)
+                        {
+                            int pCol = Math.Max(0, (int)Math.Round((double)(pref.X - ox) / cellW));
+                            int pRow = Math.Max(0, (int)Math.Round((double)(pref.Y - oy) / cellH));
+                            long pKey = ((long)pCol << 16) | (uint)pRow;
+                            if (!occupied.Contains(pKey))
+                            {
+                                occupied.Add(pKey);
+                                targetX = pref.X;
+                                targetY = pref.Y;
+                            }
+                        }
+                    }
+
+                    if (targetX < 0)
+                    {
+                        bool found = false;
+                        while (scanCol < maxCols)
+                        {
+                            long key = ((long)scanCol << 16) | (uint)scanRow;
+                            if (!occupied.Contains(key))
+                            {
+                                occupied.Add(key);
+                                targetX = ox + scanCol * cellW;
+                                targetY = oy + scanRow * cellH;
+                                found = true;
+                                break;
+                            }
+                            scanRow++;
+                            if (scanRow >= maxRows) { scanRow = 0; scanCol++; }
+                        }
+                        if (!found)
+                        {
+                            targetX = ox;
+                            targetY = oy;
+                        }
+                    }
+
+                    // Hard safety clamp strictly inside PrimaryScreen.WorkingArea
+                    targetX = Math.Max(wa.Left + 2, Math.Min(targetX, wa.Right - cellW));
+                    targetY = Math.Max(wa.Top + 2, Math.Min(targetY, wa.Bottom - cellH));
+
+                    LVPOINT pt = new LVPOINT { X = targetX, Y = targetY };
+                    IntPtr bytesIO;
+                    Marshal.StructureToPtr(pt, localPt, false);
+                    WriteProcessMemory(hProc, remotePt, localPt, (uint)ptSize, out bytesIO);
+                    SendMessage(lv, 0x1031, new IntPtr(item.Key), remotePt); // LVM_SETITEMPOSITION32
+                }
+
+                // 2) Pin every original existing icon back to its EXACT original spot!
+                foreach (KeyValuePair<int, System.Drawing.Point> kv in pinBack)
+                {
+                    LVPOINT pt = new LVPOINT { X = kv.Value.X, Y = kv.Value.Y };
+                    IntPtr bytesIO;
+                    Marshal.StructureToPtr(pt, localPt, false);
+                    WriteProcessMemory(hProc, remotePt, localPt, (uint)ptSize, out bytesIO);
+                    SendMessage(lv, 0x1031, new IntPtr(kv.Key), remotePt); // LVM_SETITEMPOSITION32
+                }
+            }
+            catch { }
+            finally
+            {
+                if (localPt != IntPtr.Zero) Marshal.FreeHGlobal(localPt);
+                if (localLvi != IntPtr.Zero) Marshal.FreeHGlobal(localLvi);
+                if (localText != IntPtr.Zero) Marshal.FreeHGlobal(localText);
+                if (remoteMem != IntPtr.Zero) VirtualFreeEx(hProc, remoteMem, 0, 0x8000);
+                CloseHandle(hProc);
+            }
+        }
+
+        public static void TrimMemory()
+        {
+            try
+            {
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+                GC.WaitForPendingFinalizers();
+                SetProcessWorkingSetSize(Process.GetCurrentProcess().Handle, new IntPtr(-1), new IntPtr(-1));
+            }
+            catch { }
+        }
+
+        public static ImageSource GetIconForTarget(string target, bool isUrl)
+        {
+            if (isUrl || string.IsNullOrWhiteSpace(target)) return null;
+            ImageSource cached;
+            if (IconCache.TryGetValue(target, out cached)) return cached;
+
+            try
+            {
+                SHFILEINFO shinfo = new SHFILEINFO();
+                uint flags = SHGFI_ICON | SHGFI_LARGEICON;
+                if (!File.Exists(target) && !Directory.Exists(target)) flags |= SHGFI_USEFILEATTRIBUTES;
+
+                IntPtr res = SHGetFileInfo(target, 0, ref shinfo, (uint)Marshal.SizeOf(shinfo), flags);
+                if (res != IntPtr.Zero && shinfo.hIcon != IntPtr.Zero)
+                {
+                    try
+                    {
+                        BitmapSource bmp = Imaging.CreateBitmapSourceFromHIcon(shinfo.hIcon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                        bmp.Freeze();
+                        IconCache[target] = bmp;
+                        return bmp;
+                    }
+                    finally { DestroyIcon(shinfo.hIcon); }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        public static Icon CreateTrayIcon()
+        {
+            try
+            {
+                string icoPath = IOPath.Combine(AppDomain.CurrentDomain.BaseDirectory, "Super Folders.ico");
+                if (File.Exists(icoPath)) return new Icon(icoPath, 32, 32);
+                string exePath = Process.GetCurrentProcess().MainModule.FileName;
+                Icon extracted = Icon.ExtractAssociatedIcon(exePath);
+                if (extracted != null) return extracted;
+            }
+            catch { }
+
+            Bitmap bmp = new Bitmap(32, 32);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(System.Drawing.Color.Transparent);
+                using (SolidBrush b = new SolidBrush(System.Drawing.Color.FromArgb(245, 22, 32, 58))) g.FillEllipse(b, 2, 2, 28, 28);
+            }
+            IntPtr hIcon = bmp.GetHicon();
+            try { return (Icon)Icon.FromHandle(hIcon).Clone(); }
+            finally { DestroyIcon(hIcon); bmp.Dispose(); }
+        }
+    }
+
+    // ==================== CLEAN DESKTOP VAULT (INSTANT REFRESH, HUMAN-READABLE NAME + APP ICON) ====================
+
+    public static class DesktopVault
+    {
+        private const int SHCNE_DELETE = 0x00000004;
+        private const int SHCNE_RMDIR = 0x00000010;
+        private const int SHCNE_UPDATEDIR = 0x00001000;
+        private const uint SHCNF_PATHW = 0x0005;
+        private const uint SHCNF_FLUSH = 0x1000;
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        private static extern void SHChangeNotify(int wEventId, uint uFlags, string dwItem1, IntPtr dwItem2);
+
+        public static string DesktopDir { get { return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory); } }
+        public static string CommonDesktopDir { get { return Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory); } }
+
+        // Visible, non-hidden folder: C:\Users\<User>\GlassFolders\<НазваниеПапки>\ (zero duplicate icon on Desktop, 100% visible in Explorer!)
+        public static string VaultRoot { get { return IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Super Folders"); } }
+        private static string LegacyVaultRoot0 { get { return IOPath.Combine(DesktopDir, "GlassFolders"); } }
+        private static string LegacyVaultRoot1 { get { return IOPath.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".GlassFoldersVault"); } }
+
+        public static string SanitizeFolderName(string name)
+        {
+            string s = (name ?? "Папка").Trim();
+            foreach (char c in IOPath.GetInvalidFileNameChars()) s = s.Replace(c, '_');
+            s = s.Trim('.', ' ');
+            return string.IsNullOrEmpty(s) ? "Папка" : s;
+        }
+
+        public static string GetFolderStorageDir(FolderData folder)
+        {
+            return IOPath.Combine(VaultRoot, SanitizeFolderName(folder.Name));
+        }
+
+        private static void ApplyCustomFolderIcon(string dirPath)
+        {
+            try
+            {
+                string icoPath = IOPath.Combine(AppDomain.CurrentDomain.BaseDirectory, "Super Folders.ico");
+                if (!File.Exists(icoPath)) return;
+                string iniPath = IOPath.Combine(dirPath, "desktop.ini");
+                if (File.Exists(iniPath)) File.SetAttributes(iniPath, FileAttributes.Normal);
+                File.WriteAllText(iniPath, "[.ShellClassInfo]\r\nIconResource=" + icoPath + ",0\r\n", Encoding.Unicode);
+                File.SetAttributes(iniPath, FileAttributes.Hidden | FileAttributes.System);
+                File.SetAttributes(dirPath, File.GetAttributes(dirPath) | FileAttributes.ReadOnly);
+            }
+            catch { }
+        }
+
+        public static void NotifyDesktopInstant(string removedPath, bool isDir)
+        {
+            try
+            {
+                if (!string.IsNullOrEmpty(removedPath))
+                {
+                    SHChangeNotify(isDir ? SHCNE_RMDIR : SHCNE_DELETE, SHCNF_PATHW | SHCNF_FLUSH, removedPath, IntPtr.Zero);
+                }
+                SHChangeNotify(SHCNE_UPDATEDIR, SHCNF_PATHW | SHCNF_FLUSH, DesktopDir, IntPtr.Zero);
+            }
+            catch { }
+        }
+
+        public static void RenameFolderStorage(FolderData folder, string oldName, string newName)
+        {
+            try
+            {
+                string oldDir = IOPath.Combine(VaultRoot, SanitizeFolderName(oldName));
+                string newDir = IOPath.Combine(VaultRoot, SanitizeFolderName(newName));
+                if (string.Equals(oldDir, newDir, StringComparison.OrdinalIgnoreCase)) return;
+                if (!Directory.Exists(oldDir)) return;
+                if (Directory.Exists(newDir)) return;
+
+                Directory.Move(oldDir, newDir);
+                ApplyCustomFolderIcon(newDir);
+
+                foreach (AppEntry item in folder.Items)
+                {
+                    if (item.StoredInVault && !string.IsNullOrEmpty(item.Target) && item.Target.StartsWith(oldDir, StringComparison.OrdinalIgnoreCase))
+                    {
+                        item.Target = newDir + item.Target.Substring(oldDir.Length);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public static bool IsOnAnyDesktop(string fullPath)
+        {
+            try
+            {
+                string clean = IOPath.GetFullPath(fullPath).TrimEnd('\\');
+                string parent = IOPath.GetDirectoryName(clean);
+                if (parent == null) return false;
+                string p = parent.TrimEnd('\\');
+                string userDesk = IOPath.GetFullPath(DesktopDir).TrimEnd('\\');
+                string pubDesk = IOPath.GetFullPath(CommonDesktopDir).TrimEnd('\\');
+                return string.Equals(p, userDesk, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(p, pubDesk, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        private static bool TryElevatedMove(string src, string dst)
+        {
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("cmd.exe", string.Format("/c move /y \"{0}\" \"{1}\"", src, dst));
+                psi.Verb = "runas";
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.CreateNoWindow = true;
+                psi.UseShellExecute = true;
+                Process proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    proc.WaitForExit(10000);
+                    return File.Exists(dst) || Directory.Exists(dst);
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static AppEntry IngestPath(FolderData folder, string sourcePath)
+        {
+            string cleanSource = sourcePath.TrimEnd('\\');
+            bool isDir = Directory.Exists(cleanSource);
+            bool isFile = File.Exists(cleanSource);
+            if (!isDir && !isFile) return null;
+
+            // Never allow dropping a GlassFolder's own Desktop storage directory into itself
+            string ownDir = IOPath.GetFullPath(GetFolderStorageDir(folder)).TrimEnd('\\');
+            if (string.Equals(IOPath.GetFullPath(cleanSource).TrimEnd('\\'), ownDir, StringComparison.OrdinalIgnoreCase)) return null;
+
+            string rawName = IOPath.GetFileName(cleanSource);
+            foreach (AppEntry existing in folder.Items)
+            {
+                if (string.Equals((existing.Target ?? "").TrimEnd('\\'), cleanSource, StringComparison.OrdinalIgnoreCase)) return null;
+                if (string.Equals(IOPath.GetFileName((existing.Target ?? "").TrimEnd('\\')), rawName, StringComparison.OrdinalIgnoreCase)) return null;
+            }
+
+            string displayName = isDir ? rawName : IOPath.GetFileNameWithoutExtension(cleanSource);
+            if (string.IsNullOrEmpty(displayName)) displayName = rawName;
+
+            string origDir = "";
+            try { origDir = IOPath.GetDirectoryName(IOPath.GetFullPath(cleanSource)) ?? ""; } catch { }
+
+            AppEntry entry = new AppEntry
+            {
+                Name = displayName,
+                Target = cleanSource,
+                IsUrl = false,
+                IsDirectory = isDir,
+                StoredInVault = false,
+                OriginalDir = origDir
+            };
+
+            if (IsOnAnyDesktop(cleanSource))
+            {
+                try
+                {
+                    Dictionary<string, System.Drawing.Point> snap = Win32Native.SnapshotDesktopRawPositions();
+                    System.Drawing.Point origPt;
+                    if (snap.TryGetValue(displayName, out origPt) || snap.TryGetValue(rawName, out origPt))
+                    {
+                        entry.OrigDesktopX = origPt.X;
+                        entry.OrigDesktopY = origPt.Y;
+                        entry.HasOrigDesktopPos = true;
+                    }
+                }
+                catch { }
+                try
+                {
+                    if (!Directory.Exists(VaultRoot))
+                    {
+                        Directory.CreateDirectory(VaultRoot);
+                        ApplyCustomFolderIcon(VaultRoot);
+                    }
+                    string folderVault = GetFolderStorageDir(folder);
+                    if (!Directory.Exists(folderVault))
+                    {
+                        Directory.CreateDirectory(folderVault);
+                        ApplyCustomFolderIcon(folderVault);
+                    }
+
+                    string dest = GetUniquePath(folderVault, rawName, isDir);
+                    bool moved = false;
+                    try
+                    {
+                        if (isDir) Directory.Move(cleanSource, dest);
+                        else File.Move(cleanSource, dest);
+                        moved = true;
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                        moved = TryElevatedMove(cleanSource, dest);
+                    }
+                    catch (IOException)
+                    {
+                        moved = TryElevatedMove(cleanSource, dest);
+                    }
+
+                    if (moved)
+                    {
+                        entry.Target = dest;
+                        entry.StoredInVault = true;
+                        NotifyDesktopInstant(cleanSource, isDir);
+                    }
+                }
+                catch { entry.Target = cleanSource; entry.StoredInVault = false; }
+            }
+
+            return entry;
+        }
+
+        public static void RestoreEntryToDesktop(AppEntry entry)
+        {
+            if (entry == null || !entry.StoredInVault || string.IsNullOrWhiteSpace(entry.Target)) return;
+            try
+            {
+                string cleanTarget = entry.Target.TrimEnd('\\');
+                bool isDir = Directory.Exists(cleanTarget);
+                bool isFile = File.Exists(cleanTarget);
+                if (!isDir && !isFile)
+                {
+                    entry.StoredInVault = false;
+                    return;
+                }
+
+                string dest = GetUniquePath(DesktopDir, IOPath.GetFileName(cleanTarget), isDir);
+                if (isDir) Directory.Move(cleanTarget, dest);
+                else File.Move(cleanTarget, dest);
+
+                entry.Target = dest;
+                entry.StoredInVault = false;
+                NotifyDesktopInstant(null, false);
+            }
+            catch { }
+        }
+
+        public static void PermanentlyDeleteVaultEntry(AppEntry entry)
+        {
+            if (entry == null || !entry.StoredInVault || string.IsNullOrWhiteSpace(entry.Target)) return;
+            try
+            {
+                string cleanTarget = entry.Target.TrimEnd('\\');
+                if (Directory.Exists(cleanTarget)) Directory.Delete(cleanTarget, true);
+                else if (File.Exists(cleanTarget)) File.Delete(cleanTarget);
+            }
+            catch { }
+        }
+
+        public static void CleanEmptyFolderStorage(FolderData folder)
+        {
+            try
+            {
+                string dir = GetFolderStorageDir(folder);
+                if (Directory.Exists(dir))
+                {
+                    string ini = IOPath.Combine(dir, "desktop.ini");
+                    if (File.Exists(ini)) { File.SetAttributes(ini, FileAttributes.Normal); File.Delete(ini); }
+                    if (Directory.GetFileSystemEntries(dir).Length == 0)
+                    {
+                        File.SetAttributes(dir, FileAttributes.Normal);
+                        Directory.Delete(dir, false);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private static void RescueRoot(string rootDir)
+        {
+            if (!Directory.Exists(rootDir)) return;
+            try
+            {
+                foreach (string sub in Directory.GetDirectories(rootDir))
+                {
+                    foreach (string file in Directory.GetFiles(sub))
+                    {
+                        if (string.Equals(IOPath.GetFileName(file), "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                        try { File.Move(file, GetUniquePath(DesktopDir, IOPath.GetFileName(file), false)); } catch { }
+                    }
+                    foreach (string dir in Directory.GetDirectories(sub))
+                    {
+                        try { Directory.Move(dir, GetUniquePath(DesktopDir, IOPath.GetFileName(dir.TrimEnd('\\')), true)); } catch { }
+                    }
+                    try { File.SetAttributes(sub, FileAttributes.Normal); Directory.Delete(sub, true); } catch { }
+                }
+                try { File.SetAttributes(rootDir, FileAttributes.Normal); Directory.Delete(rootDir, true); } catch { }
+            }
+            catch { }
+        }
+
+        public static void RestoreEntireVaultToDesktop()
+        {
+            Dictionary<string, System.Drawing.Point> beforeSnap = Win32Native.SnapshotDesktopRawPositions();
+            Dictionary<string, System.Drawing.Point> prefPos = new Dictionary<string, System.Drawing.Point>(StringComparer.OrdinalIgnoreCase);
+            int restoredCount = 0;
+            try
+            {
+                string cfgPath = IOPath.Combine(AppDomain.CurrentDomain.BaseDirectory, "settings.xml");
+                if (File.Exists(cfgPath))
+                {
+                    XmlSerializer xs = new XmlSerializer(typeof(AppConfig));
+                    using (FileStream fs = File.OpenRead(cfgPath))
+                    {
+                        AppConfig cfg = xs.Deserialize(fs) as AppConfig;
+                        if (cfg != null && cfg.Folders != null)
+                        {
+                            foreach (FolderData f in cfg.Folders)
+                            {
+                                if (f.Items != null)
+                                {
+                                    foreach (AppEntry it in f.Items)
+                                    {
+                                        if (it.HasOrigDesktopPos)
+                                        {
+                                            System.Drawing.Point p = new System.Drawing.Point(it.OrigDesktopX, it.OrigDesktopY);
+                                            if (!string.IsNullOrEmpty(it.Name)) prefPos[it.Name] = p;
+                                            string fn = IOPath.GetFileName((it.Target ?? "").TrimEnd('\\'));
+                                            if (!string.IsNullOrEmpty(fn)) prefPos[fn] = p;
+                                        }
+                                        RestoreEntryToDesktop(it);
+                                        if (it.StoredInVault) restoredCount++;
+                                    }
+                                }
+                                CleanEmptyFolderStorage(f);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            RescueRoot(LegacyVaultRoot0);
+            RescueRoot(LegacyVaultRoot1);
+            
+            NotifyDesktopInstant(null, false);
+            Win32Native.PreserveAndRestoreDesktopIcons(beforeSnap, prefPos, Math.Max(1, restoredCount));
+        }
+
+        public static List<string> ListDesktopNormalFolders()
+        {
+            List<string> result = new List<string>();
+            try
+            {
+                if (Directory.Exists(DesktopDir))
+                {
+                    foreach (string dir in Directory.GetDirectories(DesktopDir))
+                    {
+                        try
+                        {
+                            FileAttributes attr = File.GetAttributes(dir);
+                            if ((attr & FileAttributes.Hidden) != 0 || (attr & FileAttributes.System) != 0) continue;
+                            result.Add(dir);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        public static bool MoveAllContentsIntoFolder(string oldDesktopDir, FolderData newFolder)
+        {
+            if (!Directory.Exists(oldDesktopDir) || newFolder == null) return false;
+            try
+            {
+                if (!Directory.Exists(VaultRoot))
+                {
+                    Directory.CreateDirectory(VaultRoot);
+                    ApplyCustomFolderIcon(VaultRoot);
+                }
+                string destDir = GetFolderStorageDir(newFolder);
+                if (!Directory.Exists(destDir))
+                {
+                    Directory.CreateDirectory(destDir);
+                    ApplyCustomFolderIcon(destDir);
+                }
+
+                bool allMoved = true;
+
+                foreach (string file in Directory.GetFiles(oldDesktopDir))
+                {
+                    string fname = IOPath.GetFileName(file);
+                    if (string.Equals(fname, "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                    try
+                    {
+                        string target = GetUniquePath(destDir, fname, false);
+                        File.Move(file, target);
+                        string disp = IOPath.GetFileNameWithoutExtension(fname);
+                        if (string.IsNullOrEmpty(disp)) disp = fname;
+                        newFolder.Items.Add(new AppEntry
+                        {
+                            Name = disp,
+                            Target = target,
+                            IsUrl = false,
+                            IsDirectory = false,
+                            StoredInVault = true,
+                            OriginalDir = DesktopDir
+                        });
+                    }
+                    catch { allMoved = false; }
+                }
+
+                foreach (string sub in Directory.GetDirectories(oldDesktopDir))
+                {
+                    string dname = IOPath.GetFileName(sub.TrimEnd('\\'));
+                    try
+                    {
+                        string target = GetUniquePath(destDir, dname, true);
+                        Directory.Move(sub, target);
+                        newFolder.Items.Add(new AppEntry
+                        {
+                            Name = dname,
+                            Target = target,
+                            IsUrl = false,
+                            IsDirectory = true,
+                            StoredInVault = true,
+                            OriginalDir = DesktopDir
+                        });
+                    }
+                    catch { allMoved = false; }
+                }
+
+                // Only move the old folder to Recycle Bin if all contents transferred safely!
+                if (allMoved)
+                {
+                    Win32Native.SendToRecycleBin(oldDesktopDir);
+                    NotifyDesktopInstant(oldDesktopDir, true);
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // Live 2-way sync: removes items deleted/moved out via Explorer and adds new files placed in Explorer!
+        public static bool SyncFolderWithDisk(FolderData folder)
+        {
+            if (folder == null || folder.Items == null) return false;
+            bool changed = false;
+
+            // 1. Remove any non-URL item that no longer exists on disk (e.g. moved out in Explorer!)
+            for (int i = folder.Items.Count - 1; i >= 0; i--)
+            {
+                AppEntry it = folder.Items[i];
+                if (!it.IsUrl && !string.IsNullOrWhiteSpace(it.Target))
+                {
+                    if (!File.Exists(it.Target) && !Directory.Exists(it.Target))
+                    {
+                        folder.Items.RemoveAt(i);
+                        changed = true;
+                    }
+                }
+            }
+
+            // 2. Add any new file/folder dropped directly into this folder via Windows Explorer
+            string storageDir = GetFolderStorageDir(folder);
+            if (Directory.Exists(storageDir))
+            {
+                try
+                {
+                    foreach (string entryPath in Directory.GetFileSystemEntries(storageDir))
+                    {
+                        string fname = IOPath.GetFileName(entryPath);
+                        if (string.Equals(fname, "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+
+                        bool exists = false;
+                        foreach (AppEntry existing in folder.Items)
+                        {
+                            if (string.Equals((existing.Target ?? "").TrimEnd('\\'), entryPath.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                            {
+                                exists = true;
+                                break;
+                            }
+                        }
+                        if (!exists)
+                        {
+                            bool isDir = Directory.Exists(entryPath);
+                            string disp = isDir ? fname : IOPath.GetFileNameWithoutExtension(entryPath);
+                            if (string.IsNullOrEmpty(disp)) disp = fname;
+                            folder.Items.Add(new AppEntry
+                            {
+                                Name = disp,
+                                Target = entryPath,
+                                IsUrl = false,
+                                IsDirectory = isDir,
+                                StoredInVault = true
+                            });
+                            changed = true;
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            return changed;
+        }
+
+        private static string GetUniquePath(string dir, string name, bool isDir)
+        {
+            string candidate = IOPath.Combine(dir, name);
+            if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
+            string baseName = isDir ? name : IOPath.GetFileNameWithoutExtension(name);
+            string ext = isDir ? "" : IOPath.GetExtension(name);
+            int n = 2;
+            while (true)
+            {
+                candidate = IOPath.Combine(dir, string.Format("{0} ({1}){2}", baseName, n, ext));
+                if (!File.Exists(candidate) && !Directory.Exists(candidate)) return candidate;
+                n++;
+            }
+        }
+    }
+
+    // ==================== LIQUID GLASS & MODERN UI FACTORY ====================
+
+    public static class StyleUtil
+    {
+        public static readonly WpfFontFamily AppFont = new WpfFontFamily("Segoe UI Variable Display, Segoe UI Variable Text, Segoe UI");
+
+        public const string GearSvg = "M19.14,12.94c0.04-0.3,0.06-0.61,0.06-0.94c0-0.32-0.02-0.64-0.07-0.94l2.03-1.58c0.18-0.14,0.23-0.41,0.12-0.61l-1.92-3.32c-0.12-0.22-0.37-0.29-0.59-0.22l-2.39,0.96c-0.5-0.38-1.03-0.7-1.62-0.94L14.4,2.81c-0.04-0.24-0.24-0.41-0.48-0.41h-3.84c-0.24,0-0.43,0.17-0.47,0.41L9.25,5.35C8.66,5.59,8.12,5.92,7.63,6.29L5.24,5.33c-0.22-0.08-0.47,0-0.59,0.22L2.74,8.87C2.62,9.08,2.66,9.34,2.86,9.48l2.03,1.58C4.84,11.36,4.8,11.69,4.8,12s0.02,0.64,0.07,0.94l-2.03,1.58c-0.18,0.14-0.23,0.41-0.12,0.61l1.92,3.32c0.12,0.22,0.37,0.29,0.59,0.22l2.39-0.96c0.5,0.38,1.03,0.7,1.62,0.94l0.36,2.54c0.05,0.24,0.24,0.41,0.48,0.41h3.84c0.24,0,0.44-0.17,0.47-0.41l0.36-2.54c0.59-0.24,1.13-0.56,1.62-0.94l2.39,0.96c0.22,0.08,0.47,0,0.59-0.22l1.92-3.32c0.12-0.22,0.07-0.47-0.12-0.61L19.14,12.94z M12,15.6c-1.98,0-3.6-1.62-3.6-3.6s1.62-3.6,3.6-3.6s3.6,1.62,3.6,3.6S13.98,15.6,12,15.6z";
+        public const string CloseSvg = "M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z";
+        public const string MinSvg = "M19,13H5V11H19V13Z";
+        public const string MaxSvg = "M4,4H20V20H4V4M6,6V18H18V6H6Z";
+        public const string SortSvg = "M3,18H9V16H3V18M3,6V8H21V6H3M3,13H15V11H3V13Z";
+
+        public static readonly string[] CompactPalette = new string[]
+        {
+            "#111625", "#F8FAFC", "#3B82F6", "#38BDF8", "#A855F7",
+            "#EC4899", "#EF4444", "#FB923C", "#FACC15", "#22C55E"
+        };
+
+        // Themes NEVER touch corner radius or shape! Ordered in 2 clean rainbow columns
+        public static readonly List<ThemePreset> Themes = new List<ThemePreset>()
+        {
+            new ThemePreset { Id = "win11", Name = "Стиль Windows 11", Desc = "Тёмно-серый без стекла", BgHex = "#222428", PopupBgHex = "#26282D", BgTransparencyPct = 22, PopupTransparencyPct = 16, AccentHex = "#64748B", TextHex = "#FFFFFF", DisableLiquidGlass = true },
+            new ThemePreset { Id = "win11Light", Name = "Windows 11 Светлая", Desc = "Светлый без стекла", BgHex = "#F1F3F6", PopupBgHex = "#F7F8FA", BgTransparencyPct = 20, PopupTransparencyPct = 15, AccentHex = "#94A3B8", TextHex = "#1A1A1A", DisableLiquidGlass = true },
+            new ThemePreset { Id = "obsidian", Name = "Liquid Obsidian", Desc = "Тёмное стекло, белая рамка", BgHex = "#10131C", PopupBgHex = "#131722", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#FFFFFF", TextHex = "#F8FAFC", DisableLiquidGlass = false },
+            new ThemePreset { Id = "frostedLight", Name = "Crystal Light", Desc = "Объёмное светлое стекло", BgHex = "#E4EBF5", PopupBgHex = "#EDF2F9", BgTransparencyPct = 58, PopupTransparencyPct = 40, AccentHex = "#475569", TextHex = "#0F172A", DisableLiquidGlass = false },
+            new ThemePreset { Id = "crimsonGlass", Name = "Crimson Glass", Desc = "Красное стекло", BgHex = "#260E14", PopupBgHex = "#2D1118", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#EF4444", TextHex = "#FEF2F2", DisableLiquidGlass = false },
+            new ThemePreset { Id = "orangeGlass", Name = "Amber Orange", Desc = "Оранжевое стекло", BgHex = "#26160B", PopupBgHex = "#2E1B0E", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#FB923C", TextHex = "#FFF7ED", DisableLiquidGlass = false },
+            new ThemePreset { Id = "goldenAmber", Name = "Golden Glass", Desc = "Жёлтое стекло", BgHex = "#211B0C", PopupBgHex = "#261F0E", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#FACC15", TextHex = "#FEFCE8", DisableLiquidGlass = false },
+            new ThemePreset { Id = "emeraldGlass", Name = "Emerald Liquid", Desc = "Зелёное стекло", BgHex = "#0A201B", PopupBgHex = "#0D2620", BgTransparencyPct = 30, PopupTransparencyPct = 20, AccentHex = "#4ADE80", TextHex = "#ECFDF5", DisableLiquidGlass = false },
+            new ThemePreset { Id = "minimalClear", Name = "Pure Water", Desc = "Синее стекло", BgHex = "#0F172A", PopupBgHex = "#0F172A", BgTransparencyPct = 65, PopupTransparencyPct = 35, AccentHex = "#60A5FA", TextHex = "#FFFFFF", DisableLiquidGlass = false },
+            new ThemePreset { Id = "cyberNeon", Name = "Cyber Violet", Desc = "Фиолетовое стекло", BgHex = "#120B24", PopupBgHex = "#160E2C", BgTransparencyPct = 25, PopupTransparencyPct = 15, AccentHex = "#C084FC", TextHex = "#F5F3FF", DisableLiquidGlass = false }
+        };
+
+        public static double TransparencyToAlpha(int transparencyPct)
+        {
+            int clamped = Math.Max(0, Math.Min(100, transparencyPct));
+            return 1.0 - (clamped / 100.0) * 0.92;
+        }
+
+        public static int ComputeClosedWidth(int cols, int cellPx)
+        {
+            return Math.Max(50, Math.Min(250, cols * cellPx + 12));
+        }
+
+        public static int ComputeClosedHeight(int rows, int cellPx)
+        {
+            return Math.Max(50, Math.Min(250, rows * cellPx + 12));
+        }
+
+        public static int ComputeOpenWidth(int cols, int iconSize)
+        {
+            int cardW = iconSize + 44;
+            return Math.Max(220, Math.Min(780, cols * cardW + 44));
+        }
+
+        public static int ComputeOpenHeight(int rows, int iconSize)
+        {
+            int cardH = iconSize + 52;
+            return Math.Max(170, Math.Min(640, rows * cardH + 88));
+        }
+
+        private static Style _modernSliderStyle;
+
+        public static void RegisterGlobalModernScrollBarStyle()
+        {
+            string xaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>" +
+                "<Setter Property='Width' Value='7'/>" +
+                "<Setter Property='MinWidth' Value='7'/>" +
+                "<Setter Property='Background' Value='Transparent'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>" +
+                "<Grid Background='Transparent' Margin='1,4,1,4'>" +
+                "<Track x:Name='PART_Track' IsDirectionReversed='True'>" +
+                "<Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Opacity='0' Focusable='False'/></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Opacity='0' Focusable='False'/></Track.IncreaseRepeatButton>" +
+                "<Track.Thumb><Thumb Cursor='Hand'>" +
+                "<Thumb.Template><ControlTemplate TargetType='Thumb'>" +
+                "<Border x:Name='bar' CornerRadius='3.5' Background='#5594A3B8'/>" +
+                "<ControlTemplate.Triggers>" +
+                "<Trigger Property='IsMouseOver' Value='True'><Setter TargetName='bar' Property='Background' Value='#AA60A5FA'/></Trigger>" +
+                "<Trigger Property='IsDragging' Value='True'><Setter TargetName='bar' Property='Background' Value='#EE60A5FA'/></Trigger>" +
+                "</ControlTemplate.Triggers>" +
+                "</ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
+                "</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>";
+            WpfApplication.Current.Resources[typeof(ScrollBar)] = (Style)XamlReader.Parse(xaml);
+
+            // Global dark Liquid Glass ContextMenu & MenuItem styles!
+            string cmXaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ContextMenu'>" +
+                "<Setter Property='HasDropShadow' Value='False'/>" +
+                "<Setter Property='SnapsToDevicePixels' Value='True'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'>" +
+                "<Border Background='#F20E1525' BorderBrush='#4460A5FA' BorderThickness='1' CornerRadius='12' Padding='5'>" +
+                "<StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/>" +
+                "</Border></ControlTemplate></Setter.Value></Setter></Style>";
+            WpfApplication.Current.Resources[typeof(ContextMenu)] = (Style)XamlReader.Parse(cmXaml);
+
+            string miXaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='MenuItem'>" +
+                "<Setter Property='Foreground' Value='#F1F5F9'/>" +
+                "<Setter Property='FontFamily' Value='Segoe UI Variable Text, Segoe UI'/>" +
+                "<Setter Property='FontSize' Value='12.5'/>" +
+                "<Setter Property='Cursor' Value='Hand'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='MenuItem'>" +
+                "<Border x:Name='bg' CornerRadius='8' Background='Transparent' Padding='12,7,14,7' Margin='1'>" +
+                "<ContentPresenter ContentSource='Header' VerticalAlignment='Center'/>" +
+                "</Border>" +
+                "<ControlTemplate.Triggers>" +
+                "<Trigger Property='IsHighlighted' Value='True'><Setter TargetName='bg' Property='Background' Value='#383B82F6'/></Trigger>" +
+                "</ControlTemplate.Triggers>" +
+                "</ControlTemplate></Setter.Value></Setter></Style>";
+            WpfApplication.Current.Resources[typeof(MenuItem)] = (Style)XamlReader.Parse(miXaml);
+
+            string sepXaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Separator'>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Separator'>" +
+                "<Border Height='1' Background='#1FFFFFFF' Margin='8,4,8,4'/>" +
+                "</ControlTemplate></Setter.Value></Setter></Style>";
+            WpfApplication.Current.Resources[typeof(Separator)] = (Style)XamlReader.Parse(sepXaml);
+        }
+
+        public static Style GetModernSliderStyle()
+        {
+            if (_modernSliderStyle != null) return _modernSliderStyle;
+            string xaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Slider'>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Slider'>" +
+                "<Grid VerticalAlignment='Center' Height='22'>" +
+                "<Border Height='5' CornerRadius='2.5' Background='#253047' VerticalAlignment='Center'/>" +
+                "<Track x:Name='PART_Track'>" +
+                "<Track.DecreaseRepeatButton><RepeatButton Command='Slider.DecreaseLarge' IsTabStop='False'>" +
+                "<RepeatButton.Template><ControlTemplate TargetType='RepeatButton'>" +
+                "<Border Height='5' CornerRadius='2.5' Background='#3B82F6'/>" +
+                "</ControlTemplate></RepeatButton.Template></RepeatButton></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='Slider.IncreaseLarge' IsTabStop='False'>" +
+                "<RepeatButton.Template><ControlTemplate TargetType='RepeatButton'>" +
+                "<Border Height='5' Background='Transparent'/>" +
+                "</ControlTemplate></RepeatButton.Template></RepeatButton></Track.IncreaseRepeatButton>" +
+                "<Track.Thumb><Thumb Width='16' Height='16' Cursor='Hand'>" +
+                "<Thumb.Template><ControlTemplate TargetType='Thumb'>" +
+                "<Ellipse Fill='#FFFFFF' Stroke='#3B82F6' StrokeThickness='2.5'/>" +
+                "</ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
+                "</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>";
+            _modernSliderStyle = (Style)XamlReader.Parse(xaml);
+            return _modernSliderStyle;
+        }
+
+        public static WpfColor ParseColor(string hex, double opacity)
+        {
+            try
+            {
+                object converted = WpfColorConverter.ConvertFromString(string.IsNullOrWhiteSpace(hex) ? "#121622" : hex);
+                if (converted is WpfColor)
+                {
+                    WpfColor c = (WpfColor)converted;
+                    byte a = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(opacity * 255.0)));
+                    return WpfColor.FromArgb(a, c.R, c.G, c.B);
+                }
+            }
+            catch { }
+            return WpfColor.FromArgb((byte)(opacity * 255), 18, 22, 34);
+        }
+
+        public static WpfColor HsvToColor(double h, double s, double v)
+        {
+            double c = v * s;
+            double x = c * (1.0 - Math.Abs((h / 60.0) % 2.0 - 1.0));
+            double m = v - c;
+            double r = 0, g = 0, b = 0;
+            if (h < 60) { r = c; g = x; }
+            else if (h < 120) { r = x; g = c; }
+            else if (h < 180) { g = c; b = x; }
+            else if (h < 240) { g = x; b = c; }
+            else if (h < 300) { r = x; b = c; }
+            else { r = c; b = x; }
+            return WpfColor.FromRgb((byte)Math.Round((r + m) * 255), (byte)Math.Round((g + m) * 255), (byte)Math.Round((b + m) * 255));
+        }
+
+        public static string WpfColorToHex(WpfColor c)
+        {
+            return string.Format("#{0:X2}{1:X2}{2:X2}", c.R, c.G, c.B);
+        }
+
+        public static SolidColorBrush MakeBrush(string hex, double opacity)
+        {
+            SolidColorBrush b = new SolidColorBrush(ParseColor(hex, opacity));
+            b.Freeze();
+            return b;
+        }
+
+        public static bool IsLightColor(string hex)
+        {
+            WpfColor c = ParseColor(hex, 1.0);
+            double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+            return lum > 0.68;
+        }
+
+        public static System.Windows.Media.LinearGradientBrush MakeLiquidSheenBrush(double intensity, bool isLightBg)
+        {
+            double k = Math.Max(0.0, Math.Min(1.0, intensity));
+            System.Windows.Media.LinearGradientBrush g = new System.Windows.Media.LinearGradientBrush { StartPoint = new WpfPoint(0.0, 0.0), EndPoint = new WpfPoint(1.0, 1.0) };
+            if (isLightBg)
+            {
+                // On light glass: bright specular top-left + subtle cool slate 3D depth shading bottom-right!
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(140 * k), 255, 255, 255), 0.0));
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(25 * k), 255, 255, 255), 0.35));
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(22 * k), 30, 41, 59), 0.72));
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(58 * k), 15, 23, 42), 1.0));
+            }
+            else
+            {
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(92 * k), 255, 255, 255), 0.0));
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(30 * k), 255, 255, 255), 0.28));
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb(0, 255, 255, 255), 0.56));
+                g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(28 * k), 255, 255, 255), 1.0));
+            }
+            g.Freeze();
+            return g;
+        }
+
+        public static System.Windows.Media.LinearGradientBrush MakeLiquidRimBrush(string accentHex, double intensity)
+        {
+            double k = Math.Max(0.15, Math.Min(1.0, intensity));
+            WpfColor ac = ParseColor(accentHex, 1.0);
+            System.Windows.Media.LinearGradientBrush g = new System.Windows.Media.LinearGradientBrush { StartPoint = new WpfPoint(0.15, 0.0), EndPoint = new WpfPoint(0.85, 1.0) };
+            g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(175 * k), 255, 255, 255), 0.0));
+            g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(70 * k), ac.R, ac.G, ac.B), 0.48));
+            g.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(115 * k), 255, 255, 255), 1.0));
+            g.Freeze();
+            return g;
+        }
+
+        // Play a subtle tactile jelly wobble on any ScaleTransform!
+        public static void PlayJellyWobble(ScaleTransform scale)
+        {
+            if (scale == null) return;
+            DoubleAnimationUsingKeyFrames ax = new DoubleAnimationUsingKeyFrames();
+            ax.KeyFrames.Add(new EasingDoubleKeyFrame(1.13, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(75)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+            ax.KeyFrames.Add(new EasingDoubleKeyFrame(0.93, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(165)), new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            ax.KeyFrames.Add(new EasingDoubleKeyFrame(1.04, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(250)), new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            ax.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(330)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+            Timeline.SetDesiredFrameRate(ax, 120);
+
+            DoubleAnimationUsingKeyFrames ay = new DoubleAnimationUsingKeyFrames();
+            ay.KeyFrames.Add(new EasingDoubleKeyFrame(0.89, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(75)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+            ay.KeyFrames.Add(new EasingDoubleKeyFrame(1.08, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(165)), new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            ay.KeyFrames.Add(new EasingDoubleKeyFrame(0.97, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(250)), new CubicEase { EasingMode = EasingMode.EaseInOut }));
+            ay.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(330)), new CubicEase { EasingMode = EasingMode.EaseOut }));
+            Timeline.SetDesiredFrameRate(ay, 120);
+
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
+        }
+
+        public static Border MakeVectorIconButton(string pathData, string tooltip, double size, string hoverHex, Action onClick)
+        {
+            Border btn = new Border
+            {
+                Width = size, Height = size, CornerRadius = new CornerRadius(size / 2.0),
+                Background = MakeBrush("#FFFFFF", 0.09), Cursor = WpfCursors.Hand, ToolTip = tooltip, Margin = new Thickness(4, 0, 0, 0)
+            };
+            WindowChrome.SetIsHitTestVisibleInChrome(btn, true);
+
+            System.Windows.Shapes.Path icon = new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse(pathData), Fill = MakeBrush("#E2E8F0", 0.92), Stretch = Stretch.Uniform,
+                Width = size * 0.44, Height = size * 0.44, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center
+            };
+            btn.Child = icon;
+            btn.MouseEnter += delegate { btn.Background = MakeBrush(hoverHex, 0.92); icon.Fill = WpfBrushes.White; };
+            btn.MouseLeave += delegate { btn.Background = MakeBrush("#FFFFFF", 0.09); icon.Fill = MakeBrush("#E2E8F0", 0.92); };
+            btn.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
+            btn.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (onClick != null) onClick(); };
+            return btn;
+        }
+
+        public static Border MakePillButton(string text, string bgHex, string hoverHex, Action onClick)
+        {
+            Border b = new Border
+            {
+                CornerRadius = new CornerRadius(10), Background = MakeBrush(bgHex, 1.0),
+                BorderBrush = MakeBrush("#FFFFFF", 0.12), BorderThickness = new Thickness(1),
+                Padding = new Thickness(14, 8, 14, 8), Cursor = WpfCursors.Hand, Margin = new Thickness(0, 0, 8, 6)
+            };
+            b.Child = new TextBlock
+            {
+                Text = text, FontFamily = AppFont, FontSize = 12.5, FontWeight = FontWeights.SemiBold,
+                Foreground = WpfBrushes.White, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center
+            };
+            b.MouseEnter += delegate { b.Background = MakeBrush(hoverHex, 1.0); };
+            b.MouseLeave += delegate { b.Background = MakeBrush(bgHex, 1.0); };
+            b.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; };
+            b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (onClick != null) onClick(); };
+            return b;
+        }
+    }
+
+    // ==================== MODERN FLUENT HSV COLOR PICKER ====================
+
+    public class ModernColorPickerWindow : Window
+    {
+        public string SelectedHex { get; private set; }
+        private double _h = 215, _s = 0.75, _v = 0.95;
+
+        public ModernColorPickerWindow(string initialHex, Action<string> onLivePick)
+        {
+            Width = 340; Height = 335;
+            WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = WpfBrushes.Transparent;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen; Topmost = true; FontFamily = StyleUtil.AppFont;
+
+            Border shell = new Border
+            {
+                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#0E1422", 0.98),
+                BorderBrush = StyleUtil.MakeLiquidRimBrush("#60A5FA", 0.6), BorderThickness = new Thickness(1), Padding = new Thickness(18)
+            };
+
+            StackPanel sp = new StackPanel();
+            DockPanel head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            Border closeBtn = StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, "Закрыть", 26, "#EF4444", delegate { Close(); });
+            DockPanel.SetDock(closeBtn, Dock.Right);
+            head.Children.Add(closeBtn);
+            head.Children.Add(new TextBlock { Text = "Выбор любого цвета", FontSize = 15, FontWeight = FontWeights.SemiBold, Foreground = WpfBrushes.White, VerticalAlignment = WpfVerticalAlignment.Center });
+            head.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); };
+            sp.Children.Add(head);
+
+            DockPanel previewRow = new DockPanel { Margin = new Thickness(0, 0, 0, 14) };
+            Border previewDot = new Border
+            {
+                Width = 42, Height = 42, CornerRadius = new CornerRadius(12),
+                Background = StyleUtil.MakeBrush(string.IsNullOrWhiteSpace(initialHex) ? "#3B82F6" : initialHex, 1.0),
+                BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.35), BorderThickness = new Thickness(1.5), Margin = new Thickness(0, 0, 12, 0)
+            };
+            DockPanel.SetDock(previewDot, Dock.Left);
+            previewRow.Children.Add(previewDot);
+
+            TextBox hexBox = new TextBox
+            {
+                Text = string.IsNullOrWhiteSpace(initialHex) ? "#3B82F6" : initialHex.ToUpper(),
+                Background = StyleUtil.MakeBrush("#162036", 1.0), Foreground = WpfBrushes.White,
+                BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.16), BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 9, 10, 9), FontSize = 14, CaretBrush = WpfBrushes.White, VerticalContentAlignment = WpfVerticalAlignment.Center
+            };
+            previewRow.Children.Add(hexBox);
+            sp.Children.Add(previewRow);
+
+            Action applyHsv = delegate
+            {
+                WpfColor c = StyleUtil.HsvToColor(_h, _s, _v);
+                SelectedHex = StyleUtil.WpfColorToHex(c);
+                previewDot.Background = new SolidColorBrush(c);
+                if (!hexBox.IsFocused) hexBox.Text = SelectedHex;
+                if (onLivePick != null) onLivePick(SelectedHex);
+            };
+
+            hexBox.TextChanged += delegate
+            {
+                string t = (hexBox.Text ?? "").Trim();
+                if (t.StartsWith("#") && t.Length == 7)
+                {
+                    try
+                    {
+                        WpfColor c = StyleUtil.ParseColor(t, 1.0);
+                        SelectedHex = StyleUtil.WpfColorToHex(c);
+                        previewDot.Background = new SolidColorBrush(c);
+                        if (onLivePick != null) onLivePick(SelectedHex);
+                    }
+                    catch { }
+                }
+            };
+
+            Border rainbow = new Border { Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 2, 0, 2) };
+            System.Windows.Media.LinearGradientBrush rb = new System.Windows.Media.LinearGradientBrush { StartPoint = new WpfPoint(0, 0.5), EndPoint = new WpfPoint(1, 0.5) };
+            rb.GradientStops.Add(new GradientStop(Colors.Red, 0.0));
+            rb.GradientStops.Add(new GradientStop(Colors.Yellow, 0.17));
+            rb.GradientStops.Add(new GradientStop(Colors.Lime, 0.33));
+            rb.GradientStops.Add(new GradientStop(Colors.Cyan, 0.50));
+            rb.GradientStops.Add(new GradientStop(Colors.Blue, 0.67));
+            rb.GradientStops.Add(new GradientStop(Colors.Magenta, 0.83));
+            rb.GradientStops.Add(new GradientStop(Colors.Red, 1.0));
+            rainbow.Background = rb;
+
+            sp.Children.Add(new TextBlock { Text = "Оттенок", Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 12 });
+            sp.Children.Add(rainbow);
+            Slider slH = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = 0, Maximum = 359, Value = _h, IsMoveToPointEnabled = true, Margin = new Thickness(0, 0, 0, 8) };
+            slH.ValueChanged += delegate { _h = slH.Value; applyHsv(); };
+            sp.Children.Add(slH);
+
+            sp.Children.Add(new TextBlock { Text = "Насыщенность", Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 12 });
+            Slider slS = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = 0, Maximum = 100, Value = _s * 100, IsMoveToPointEnabled = true, Margin = new Thickness(0, 2, 0, 8) };
+            slS.ValueChanged += delegate { _s = slS.Value / 100.0; applyHsv(); };
+            sp.Children.Add(slS);
+
+            sp.Children.Add(new TextBlock { Text = "Яркость", Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 12 });
+            Slider slV = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = 5, Maximum = 100, Value = _v * 100, IsMoveToPointEnabled = true, Margin = new Thickness(0, 2, 0, 14) };
+            slV.ValueChanged += delegate { _v = slV.Value / 100.0; applyHsv(); };
+            sp.Children.Add(slV);
+
+            Border okBtn = StyleUtil.MakePillButton("Готово", "#3B82F6", "#2563EB", delegate { Close(); });
+            okBtn.Margin = new Thickness(0);
+            sp.Children.Add(okBtn);
+
+            shell.Child = sp;
+            Content = shell;
+        }
+    }
+
+    // ==================== FLOATING DRAG-TO-TRASH ZONE (APPEARS WHILE DRAGGING A FOLDER) ====================
+
+    public class TrashDropZoneWindow : Window
+    {
+        private readonly Border _pill;
+        private readonly TextBlock _label;
+
+        public TrashDropZoneWindow()
+        {
+            Width = 280;
+            Height = 56;
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = WpfBrushes.Transparent;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Topmost = true;
+            FontFamily = StyleUtil.AppFont;
+
+            _pill = new Border
+            {
+                CornerRadius = new CornerRadius(24),
+                Background = StyleUtil.MakeBrush("#1A0F14", 0.90),
+                BorderBrush = StyleUtil.MakeBrush("#EF4444", 0.65),
+                BorderThickness = new Thickness(1.5),
+                Padding = new Thickness(18, 10, 18, 10),
+                VerticalAlignment = WpfVerticalAlignment.Center,
+                HorizontalAlignment = WpfHorizontalAlignment.Center
+            };
+
+            _label = new TextBlock
+            {
+                Text = "🗑  Перетащи сюда, чтобы удалить",
+                Foreground = StyleUtil.MakeBrush("#FCA5A5", 1.0),
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = WpfVerticalAlignment.Center
+            };
+            _pill.Child = _label;
+            Content = _pill;
+        }
+
+        public void ShowAtConfiguredPosition()
+        {
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            double scale = Math.Max(0.7, Math.Min(1.5, (gs.TrashZoneScalePct > 0 ? gs.TrashZoneScalePct : 100) / 100.0));
+            Width = Math.Round(270 * scale);
+            Height = Math.Round(52 * scale);
+            _label.FontSize = Math.Round(12.5 * Math.Min(1.25, scale), 1);
+
+            double dpiX = 1.0, dpiY = 1.0;
+            try { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) { dpiX = g.DpiX / 96.0; dpiY = g.DpiY / 96.0; } } catch { }
+            System.Drawing.Rectangle wa = WinForms.Screen.PrimaryScreen.WorkingArea;
+            double waL = wa.Left / dpiX, waT = wa.Top / dpiY;
+            double waW = wa.Width / dpiX, waH = wa.Height / dpiY;
+
+            string pos = gs.TrashZonePosition ?? "top";
+            if (pos == "bottom") { Left = waL + (waW - Width) / 2.0; Top = waT + waH - Height - 16; }
+            else if (pos == "left") { Left = waL + 16; Top = waT + (waH - Height) / 2.0; }
+            else if (pos == "right") { Left = waL + waW - Width - 16; Top = waT + (waH - Height) / 2.0; }
+            else if (pos == "topleft") { Left = waL + 16; Top = waT + 16; }
+            else if (pos == "topright") { Left = waL + waW - Width - 16; Top = waT + 16; }
+            else if (pos == "bottomleft") { Left = waL + 16; Top = waT + waH - Height - 16; }
+            else if (pos == "bottomright") { Left = waL + waW - Width - 16; Top = waT + waH - Height - 16; }
+            else { Left = waL + (waW - Width) / 2.0; Top = waT + 16; }
+
+            SetHighlighted(false);
+            Show();
+        }
+
+        public bool IsPointOver(System.Drawing.Point screenPx)
+        {
+            double dpiX = 1.0, dpiY = 1.0;
+            PresentationSource psrc = PresentationSource.FromVisual(this);
+            if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
+            double x = screenPx.X / dpiX, y = screenPx.Y / dpiY;
+            return x >= Left - 16 && x <= Left + Width + 16 && y >= Top - 14 && y <= Top + Height + 16;
+        }
+
+        public void SetHighlighted(bool hot)
+        {
+            _pill.Background = StyleUtil.MakeBrush(hot ? "#DC2626" : "#1A0F14", hot ? 0.96 : 0.90);
+            _label.Foreground = hot ? WpfBrushes.White : StyleUtil.MakeBrush("#FCA5A5", 1.0);
+            _label.Text = hot ? "🗑  Отпусти, чтобы удалить папку!" : "🗑  Перетащи сюда, чтобы удалить";
+        }
+    }
+
+    // ==================== CONVERT DESKTOP FOLDERS DIALOG ====================
+
+    public class ConvertFoldersDialog : Window
+    {
+        public List<string> SelectedDirs { get; private set; }
+        private readonly Dictionary<string, CheckBox> _checks = new Dictionary<string, CheckBox>();
+
+        public ConvertFoldersDialog(List<string> desktopDirs)
+        {
+            SelectedDirs = new List<string>();
+            Width = 460;
+            Height = 420;
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = WpfBrushes.Transparent;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Topmost = true;
+            FontFamily = StyleUtil.AppFont;
+
+            Border shell = new Border
+            {
+                CornerRadius = new CornerRadius(16),
+                Background = StyleUtil.MakeBrush("#0E1422", 0.98),
+                BorderBrush = StyleUtil.MakeLiquidRimBrush("#60A5FA", 0.55),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(20)
+            };
+
+            DockPanel dock = new DockPanel();
+
+            DockPanel head = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
+            Border closeBtn = StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, "Закрыть", 26, "#EF4444", delegate { Close(); });
+            DockPanel.SetDock(closeBtn, Dock.Right);
+            head.Children.Add(closeBtn);
+            head.Children.Add(new TextBlock { Text = "Импорт папок с рабочего стола", FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = WpfBrushes.White, VerticalAlignment = WpfVerticalAlignment.Center });
+            head.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { if (e.LeftButton == MouseButtonState.Pressed) DragMove(); };
+            DockPanel.SetDock(head, Dock.Top);
+            dock.Children.Add(head);
+
+            TextBlock sub = new TextBlock
+            {
+                Text = "Отметь обычные папки со стола — их содержимое перенесётся в новые Super Folders, а пустые старые папки безопасно отправятся в Корзину Windows.",
+                FontSize = 12,
+                Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            DockPanel.SetDock(sub, Dock.Top);
+            dock.Children.Add(sub);
+
+            StackPanel footer = new StackPanel { Orientation = WpfOrientation.Horizontal, HorizontalAlignment = WpfHorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            DockPanel.SetDock(footer, Dock.Bottom);
+            footer.Children.Add(StyleUtil.MakePillButton("Отмена", "#1E293B", "#334155", delegate { SelectedDirs.Clear(); Close(); }));
+            Border goBtn = StyleUtil.MakePillButton("✨ Превратить в Super Folders", "#3B82F6", "#2563EB", delegate
+            {
+                SelectedDirs.Clear();
+                foreach (KeyValuePair<string, CheckBox> kv in _checks)
+                {
+                    if (kv.Value.IsChecked == true) SelectedDirs.Add(kv.Key);
+                }
+                Close();
+            });
+            goBtn.Margin = new Thickness(0);
+            footer.Children.Add(goBtn);
+            dock.Children.Add(footer);
+
+            Border listFrame = new Border
+            {
+                CornerRadius = new CornerRadius(12),
+                Background = StyleUtil.MakeBrush("#141B2D", 1.0),
+                BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.08),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10)
+            };
+            StackPanel listStack = new StackPanel();
+
+            if (desktopDirs.Count == 0)
+            {
+                listStack.Children.Add(new TextBlock
+                {
+                    Text = "На рабочем столе сейчас нет обычных папок для импорта.",
+                    Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0),
+                    FontSize = 12.5,
+                    Margin = new Thickness(6, 12, 6, 12)
+                });
+            }
+            else
+            {
+                foreach (string dir in desktopDirs)
+                {
+                    string dPath = dir;
+                    string dName = IOPath.GetFileName(dPath.TrimEnd('\\'));
+                    int cnt = 0;
+                    try { cnt = Directory.GetFileSystemEntries(dPath).Length; } catch { }
+
+                    Border row = new Border
+                    {
+                        CornerRadius = new CornerRadius(9),
+                        Background = StyleUtil.MakeBrush("#FFFFFF", 0.04),
+                        Padding = new Thickness(10, 8, 10, 8),
+                        Margin = new Thickness(0, 0, 0, 6),
+                        Cursor = WpfCursors.Hand
+                    };
+                    CheckBox cb = new CheckBox
+                    {
+                        Content = string.Format("📁  {0}  (элементов: {1})", dName, cnt),
+                        Foreground = WpfBrushes.White,
+                        FontSize = 13,
+                        IsChecked = false
+                    };
+                    _checks[dPath] = cb;
+                    row.Child = cb;
+                    row.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e)
+                    {
+                        if (e.OriginalSource != cb) cb.IsChecked = !(cb.IsChecked == true);
+                    };
+                    listStack.Children.Add(row);
+                }
+            }
+
+            listFrame.Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = listStack };
+            dock.Children.Add(listFrame);
+
+            shell.Child = dock;
+            Content = shell;
+        }
+    }
+
+    // ==================== DELETE CONFIRMATION DIALOG ====================
+
+    public enum DeleteChoice { Cancel, RestoreToDesktop, DeleteEverything }
+
+    public class DeleteFolderDialog : Window
+    {
+        public DeleteChoice Choice { get; private set; }
+
+        public DeleteFolderDialog(string folderName, int itemCount)
+        {
+            Choice = DeleteChoice.Cancel;
+            Width = 420; Height = 235;
+            WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = WpfBrushes.Transparent;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen; Topmost = true; FontFamily = StyleUtil.AppFont;
+
+            Border shell = new Border
+            {
+                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#0E1422", 0.98),
+                BorderBrush = StyleUtil.MakeLiquidRimBrush("#EF4444", 0.55), BorderThickness = new Thickness(1), Padding = new Thickness(20)
+            };
+
+            StackPanel sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = string.Format("Удалить папку «{0}»?", folderName), FontSize = 16, FontWeight = FontWeights.Bold, Foreground = WpfBrushes.White, Margin = new Thickness(0, 0, 0, 8) });
+            sp.Children.Add(new TextBlock
+            {
+                Text = itemCount > 0 ? string.Format("Внутри находится объектов: {0}. Выбери, что сделать с файлами и ярлыками:", itemCount) : "Папка пуста. Удалить её с рабочего стола?",
+                FontSize = 12.5, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
+            });
+
+            StackPanel btns = new StackPanel();
+            Border btnRestore = StyleUtil.MakePillButton("↩ Удалить папку и вернуть ярлыки на стол", "#3B82F6", "#2563EB", delegate { Choice = DeleteChoice.RestoreToDesktop; Close(); });
+            btnRestore.Margin = new Thickness(0, 0, 0, 8);
+            btns.Children.Add(btnRestore);
+
+            if (itemCount > 0)
+            {
+                Border btnNuke = StyleUtil.MakePillButton("🗑 Удалить папку вместе со всеми файлами внутри", "#991B1B", "#DC2626", delegate { Choice = DeleteChoice.DeleteEverything; Close(); });
+                btnNuke.Margin = new Thickness(0, 0, 0, 8);
+                btns.Children.Add(btnNuke);
+            }
+
+            Border btnCancel = StyleUtil.MakePillButton("Отмена", "#1E293B", "#334155", delegate { Choice = DeleteChoice.Cancel; Close(); });
+            btnCancel.Margin = new Thickness(0);
+            btns.Children.Add(btnCancel);
+
+            sp.Children.Add(btns);
+            shell.Child = sp;
+            Content = shell;
+        }
+    }
+
+    // ==================== MAIN APP CONTROLLER ====================
+
+    public class AppController
+    {
+        public static AppController Instance;
+        public const string PipeName = "GlassFoldersWin11Pipe";
+
+        public AppConfig Config { get; private set; }
+        public string BaseDir { get; private set; }
+        public string ConfigPath { get; private set; }
+
+        private readonly Dictionary<string, FolderTileWindow> _tiles = new Dictionary<string, FolderTileWindow>();
+        private FolderPopupWindow _popupWindow;
+        private TrashDropZoneWindow _trashZone;
+        private SettingsWindow _settingsWindow;
+        private WinForms.NotifyIcon _trayIcon;
+        private DispatcherTimer _saveDebounce;
+        private bool _isShuttingDown;
+
+        public AppController()
+        {
+            Instance = this;
+            BaseDir = AppDomain.CurrentDomain.BaseDirectory;
+            ConfigPath = IOPath.Combine(BaseDir, "settings.xml");
+            LoadConfig();
+        }
+
+        public void Start(bool createFolderAtCursor)
+        {
+            StyleUtil.RegisterGlobalModernScrollBarStyle();
+
+            _saveDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+            _saveDebounce.Tick += delegate { _saveDebounce.Stop(); SaveConfigImmediate(); };
+
+            _popupWindow = new FolderPopupWindow();
+            _trashZone = new TrashDropZoneWindow();
+            SetupTray();
+            StartPipeServer();
+
+            foreach (FolderData f in Config.Folders) CreateTileWindow(f);
+            if (createFolderAtCursor) CreateFolderAtMouseCursor();
+
+            ApplyAutostart();
+
+            DispatcherTimer trimTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            trimTimer.Tick += delegate { trimTimer.Stop(); Win32Native.TrimMemory(); };
+            trimTimer.Start();
+
+            // Live 2-way sync with Explorer every 1.5s so moving/deleting files in Explorer immediately updates glass folders!
+            DispatcherTimer syncTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+            syncTimer.Tick += delegate
+            {
+                bool anyChanged = false;
+                foreach (FolderData f in Config.Folders)
+                {
+                    if (DesktopVault.SyncFolderWithDisk(f))
+                    {
+                        anyChanged = true;
+                        RefreshTileById(f.Id);
+                    }
+                }
+                if (anyChanged)
+                {
+                    SaveConfig();
+                    if (_popupWindow != null && _popupWindow.IsOpen) _popupWindow.RefreshCurrentView();
+                }
+            };
+            syncTimer.Start();
+        }
+
+        private void StartPipeServer()
+        {
+            Thread t = new Thread(delegate()
+            {
+                while (!_isShuttingDown)
+                {
+                    try
+                    {
+                        using (NamedPipeServerStream server = new NamedPipeServerStream(PipeName, PipeDirection.In))
+                        {
+                            server.WaitForConnection();
+                            using (StreamReader sr = new StreamReader(server, Encoding.UTF8))
+                            {
+                                string cmd = (sr.ReadLine() ?? "").Trim();
+                                if (cmd == "NEW_FOLDER") WpfApplication.Current.Dispatcher.BeginInvoke(new Action(delegate { CreateFolderAtMouseCursor(); }));
+                                else if (cmd == "OPEN_SETTINGS") WpfApplication.Current.Dispatcher.BeginInvoke(new Action(delegate { OpenSettings(null); }));
+                            }
+                        }
+                    }
+                    catch { Thread.Sleep(200); }
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+        }
+
+        public void CreateFolderAtMouseCursor()
+        {
+            System.Drawing.Point pt = WinForms.Cursor.Position;
+            double dpiX = 1.0, dpiY = 1.0;
+            try
+            {
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) { dpiX = g.DpiX / 96.0; dpiY = g.DpiY / 96.0; }
+            }
+            catch { }
+
+            int tileW = StyleUtil.ComputeClosedWidth(Config.Settings.ClosedCols, Config.Settings.ClosedCellPx);
+            int tileH = StyleUtil.ComputeClosedHeight(Config.Settings.ClosedRows, Config.Settings.ClosedCellPx);
+            double winW = Math.Max(tileW + 24, 80);
+            double winH = tileH + (Config.Settings.ShowLabel ? 36 : 22);
+            double x = Math.Max(4, (pt.X / dpiX) - (winW / 2.0));
+            double y = Math.Max(4, (pt.Y / dpiY) - (winH / 2.0));
+            WpfPoint snapped = SnapPosition(x, y, winW, winH);
+            AddNewFolder(string.Format("Папка {0}", Config.Folders.Count + 1), snapped.X, snapped.Y);
+        }
+
+        public void NotifyDragStart()
+        {
+            if (_trashZone != null) _trashZone.ShowAtConfiguredPosition();
+        }
+
+        public void NotifyDragMove()
+        {
+            if (_trashZone != null && _trashZone.IsVisible)
+            {
+                _trashZone.SetHighlighted(_trashZone.IsPointOver(WinForms.Cursor.Position));
+            }
+        }
+
+        public bool NotifyDragEndAndCheckTrash(string folderId)
+        {
+            bool droppedOnTrash = false;
+            if (_trashZone != null && _trashZone.IsVisible)
+            {
+                droppedOnTrash = _trashZone.IsPointOver(WinForms.Cursor.Position);
+                _trashZone.Hide();
+            }
+            if (droppedOnTrash)
+            {
+                RequestDeleteFolder(folderId);
+                return true;
+            }
+            return false;
+        }
+
+        public WpfPoint SnapPosition(double x, double y, double winW, double winH)
+        {
+            string mode = Config.Settings.SnapMode ?? "desktop";
+            if (mode == "desktop")
+            {
+                double cw, ch, ox, oy;
+                Win32Native.GetDesktopGridMetrics(out cw, out ch, out ox, out oy);
+                double topPad = Config.Settings.ShowLabel ? 8.0 : 11.0;
+                double visCenterX = x + winW / 2.0;
+                double visTopY = y + topPad;
+                double snappedCenterX = ox + Math.Round((visCenterX - ox) / cw) * cw;
+                double snappedTopY = oy + Math.Round((visTopY - oy) / ch) * ch;
+                return new WpfPoint(Math.Round(snappedCenterX - winW / 2.0), Math.Round(snappedTopY - topPad));
+            }
+            if (mode == "fine") return new WpfPoint(Math.Round(x / 16.0) * 16.0, Math.Round(y / 16.0) * 16.0);
+            if (mode == "medium") return new WpfPoint(Math.Round(x / 32.0) * 32.0, Math.Round(y / 32.0) * 32.0);
+            return new WpfPoint(Math.Round(x), Math.Round(y));
+        }
+
+        // Prevent two GlassFolders from stacking directly on top of each other
+        public WpfPoint ResolveNoOverlap(string movingFolderId, double x, double y, double w, double h)
+        {
+            WpfPoint p = SnapPosition(x, y, w, h);
+            for (int tries = 0; tries < 24; tries++)
+            {
+                bool hit = false;
+                foreach (KeyValuePair<string, FolderTileWindow> kv in _tiles)
+                {
+                    if (kv.Key == movingFolderId) continue;
+                    FolderTileWindow other = kv.Value;
+                    bool overlapX = p.X < (other.Left + other.Width - 14) && (p.X + w - 14) > other.Left;
+                    bool overlapY = p.Y < (other.Top + other.Height - 14) && (p.Y + h - 14) > other.Top;
+                    if (overlapX && overlapY) { hit = true; break; }
+                }
+                if (!hit) break;
+                double stepY = 32.0;
+                if ((Config.Settings.SnapMode ?? "desktop") == "desktop")
+                {
+                    double cw, ch, ox, oy;
+                    Win32Native.GetDesktopGridMetrics(out cw, out ch, out ox, out oy);
+                    if (ch >= 32.0) stepY = ch;
+                }
+                p = new WpfPoint(p.X, p.Y + stepY);
+            }
+            return p;
+        }
+
+        public void LoadConfig()
+        {
+            try
+            {
+                if (File.Exists(ConfigPath))
+                {
+                    XmlSerializer xs = new XmlSerializer(typeof(AppConfig));
+                    using (FileStream fs = File.OpenRead(ConfigPath))
+                    {
+                        AppConfig loaded = xs.Deserialize(fs) as AppConfig;
+                        if (loaded != null && loaded.Folders != null)
+                        {
+                            if (loaded.Settings == null) loaded.Settings = new GlobalSettings();
+                            if (loaded.Settings.ClosedCols < 2) loaded.Settings.ClosedCols = 2;
+                            if (loaded.Settings.ClosedRows < 2) loaded.Settings.ClosedRows = 2;
+                            if (loaded.Settings.ClosedCellPx < 22) loaded.Settings.ClosedCellPx = 28;
+                            if (loaded.Settings.OpenCols < 2) loaded.Settings.OpenCols = 4;
+                            if (loaded.Settings.OpenRows < 1) loaded.Settings.OpenRows = 3;
+                            if (loaded.Settings.IconSize < 30 || loaded.Settings.IconSize > 50) loaded.Settings.IconSize = 40;
+                            Config = loaded;
+                            return;
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            Config = new AppConfig();
+            SaveConfigImmediate();
+        }
+
+        public void SaveConfig()
+        {
+            if (_saveDebounce != null) { _saveDebounce.Stop(); _saveDebounce.Start(); }
+            else SaveConfigImmediate();
+        }
+
+        public void SaveConfigImmediate()
+        {
+            try
+            {
+                XmlSerializer xs = new XmlSerializer(typeof(AppConfig));
+                using (StreamWriter sw = new StreamWriter(ConfigPath, false, Encoding.UTF8)) xs.Serialize(sw, Config);
+            }
+            catch { }
+        }
+
+        public void CreateTileWindow(FolderData folder)
+        {
+            if (_tiles.ContainsKey(folder.Id)) return;
+            FolderTileWindow win = new FolderTileWindow(folder);
+            _tiles[folder.Id] = win;
+            win.Show();
+        }
+
+        public FolderData AddNewFolder(string name, double x, double y)
+        {
+            FolderData f = new FolderData { Name = string.IsNullOrWhiteSpace(name) ? string.Format("Папка {0}", Config.Folders.Count + 1) : name.Trim(), X = x, Y = y };
+            Config.Folders.Add(f);
+            SaveConfigImmediate();
+            CreateTileWindow(f);
+            RefreshTilesOnly();
+            if (_settingsWindow != null) _settingsWindow.RefreshFolderSelector();
+            UpdateTrayMenu();
+            return f;
+        }
+
+        public void OpenFolderPopup(FolderData folder, FolderTileWindow anchorTile)
+        {
+            if (_popupWindow == null) _popupWindow = new FolderPopupWindow();
+            _popupWindow.OpenForFolder(folder, anchorTile);
+        }
+
+        public void ClosePopupIfShowing(string folderId)
+        {
+            if (_popupWindow != null && _popupWindow.IsOpen && (_popupWindow.CurrentFolder == null || _popupWindow.CurrentFolder.Id == folderId))
+            {
+                _popupWindow.CloseSmoothly();
+            }
+        }
+
+        public void TriggerTileJelly(string folderId)
+        {
+            FolderTileWindow win;
+            if (_tiles.TryGetValue(folderId, out win)) win.PlayJelly();
+        }
+
+        public void RequestDeleteFolder(string folderId)
+        {
+            FolderData target = Config.Folders.FirstOrDefault(f => f.Id == folderId);
+            if (target == null) return;
+
+            ClosePopupIfShowing(folderId);
+            DeleteFolderDialog dlg = new DeleteFolderDialog(target.Name, target.Items.Count);
+            dlg.ShowDialog();
+            if (dlg.Choice == DeleteChoice.Cancel) return;
+
+            if (dlg.Choice == DeleteChoice.DeleteEverything)
+            {
+                foreach (AppEntry item in target.Items) DesktopVault.PermanentlyDeleteVaultEntry(item);
+            }
+            else
+            {
+                Dictionary<string, System.Drawing.Point> beforeSnap = Win32Native.SnapshotDesktopRawPositions();
+                Dictionary<string, System.Drawing.Point> prefPos = new Dictionary<string, System.Drawing.Point>(StringComparer.OrdinalIgnoreCase);
+                int restoredCount = 0;
+                foreach (AppEntry item in target.Items)
+                {
+                    if (item.HasOrigDesktopPos)
+                    {
+                        System.Drawing.Point p = new System.Drawing.Point(item.OrigDesktopX, item.OrigDesktopY);
+                        if (!string.IsNullOrEmpty(item.Name)) prefPos[item.Name] = p;
+                        string fn = IOPath.GetFileName((item.Target ?? "").TrimEnd('\\'));
+                        if (!string.IsNullOrEmpty(fn)) prefPos[fn] = p;
+                    }
+                    if (item.StoredInVault) restoredCount++;
+                    DesktopVault.RestoreEntryToDesktop(item);
+                }
+                if (restoredCount > 0)
+                {
+                    int rc = restoredCount;
+                    ThreadPool.QueueUserWorkItem(delegate { Win32Native.PreserveAndRestoreDesktopIcons(beforeSnap, prefPos, rc); });
+                }
+            }
+
+            DesktopVault.CleanEmptyFolderStorage(target);
+
+            Config.Folders.Remove(target);
+            SaveConfigImmediate();
+
+            FolderTileWindow win;
+            if (_tiles.TryGetValue(folderId, out win)) { _tiles.Remove(folderId); win.Close(); }
+
+            if (_settingsWindow != null) _settingsWindow.HandleFolderDeleted(folderId);
+            UpdateTrayMenu();
+            Win32Native.TrimMemory();
+        }
+
+        public void RefreshTilesOnly()
+        {
+            foreach (FolderTileWindow win in _tiles.Values) win.RefreshView();
+            if (_popupWindow != null && _popupWindow.IsOpen) _popupWindow.RefreshCurrentView();
+            if (_settingsWindow != null) _settingsWindow.UpdateLivePreview();
+        }
+
+        public void RefreshTileById(string folderId)
+        {
+            FolderTileWindow win;
+            if (_tiles.TryGetValue(folderId, out win)) win.RefreshView();
+            if (_settingsWindow != null) _settingsWindow.UpdateLivePreview();
+        }
+
+        public void OpenConvertFoldersDialog()
+        {
+            List<string> dirs = DesktopVault.ListDesktopNormalFolders();
+            ConvertFoldersDialog dlg = new ConvertFoldersDialog(dirs);
+            dlg.ShowDialog();
+            if (dlg.SelectedDirs == null || dlg.SelectedDirs.Count == 0) return;
+
+            int tileW = StyleUtil.ComputeClosedWidth(Config.Settings.ClosedCols, Config.Settings.ClosedCellPx);
+            int tileH = StyleUtil.ComputeClosedHeight(Config.Settings.ClosedRows, Config.Settings.ClosedCellPx);
+            Dictionary<string, WpfPoint> deskPos = Win32Native.GetDesktopIconPositions();
+            double startX = 48;
+            double startY = 48;
+
+            foreach (string oldDir in dlg.SelectedDirs)
+            {
+                string name = IOPath.GetFileName(oldDir.TrimEnd('\\'));
+                WpfPoint pos;
+                WpfPoint origPos;
+                double winW = Math.Max(tileW + 24, 80);
+                double topPad = Config.Settings.ShowLabel ? 8.0 : 11.0;
+                if (deskPos.TryGetValue(name, out origPos))
+                {
+                    pos = new WpfPoint(Math.Max(4, Math.Round(origPos.X - winW / 2.0)), Math.Max(4, Math.Round(origPos.Y - topPad)));
+                }
+                else
+                {
+                    pos = ResolveNoOverlap("", startX, startY, tileW + 24, tileH + 36);
+                    startY += tileH + 44;
+                }
+                FolderData newF = AddNewFolder(name, pos.X, pos.Y);
+                DesktopVault.MoveAllContentsIntoFolder(oldDir, newF);
+                SaveConfigImmediate();
+                RefreshTileById(newF.Id);
+            }
+
+            if (_settingsWindow != null) _settingsWindow.RefreshFolderSelector();
+        }
+
+        public void OpenSettings(string focusFolderId)
+        {
+            if (_settingsWindow == null)
+            {
+                _settingsWindow = new SettingsWindow(focusFolderId);
+                _settingsWindow.Closed += delegate
+                {
+                    if (_settingsWindow != null) _settingsWindow.Content = null;
+                    _settingsWindow = null;
+                    Win32Native.TrimMemory();
+                };
+                _settingsWindow.Show();
+            }
+            else
+            {
+                _settingsWindow.SelectTargetFolder(focusFolderId);
+                if (_settingsWindow.WindowState == WindowState.Minimized) _settingsWindow.WindowState = WindowState.Normal;
+                _settingsWindow.Activate();
+            }
+        }
+
+        public void ApplyAutostart()
+        {
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (key == null) return;
+                    if (Config.Settings.LaunchAtStartup)
+                    {
+                        string exePath = Process.GetCurrentProcess().MainModule.FileName;
+                        key.SetValue("Super Folders", "\"" + exePath + "\"");
+                    }
+                    else
+                    {
+                        if (key.GetValue("Super Folders") != null) key.DeleteValue("Super Folders", false);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        private void SetupTray()
+        {
+            _trayIcon = new WinForms.NotifyIcon();
+            _trayIcon.Icon = Win32Native.CreateTrayIcon();
+            _trayIcon.Text = "Super Folders — Умные папки рабочего стола";
+            _trayIcon.Visible = true;
+            _trayIcon.DoubleClick += delegate { WpfApplication.Current.Dispatcher.BeginInvoke(new Action(delegate { OpenSettings(null); })); };
+            UpdateTrayMenu();
+        }
+
+        public void UpdateTrayMenu()
+        {
+            if (_trayIcon == null) return;
+            WinForms.ContextMenuStrip menu = new WinForms.ContextMenuStrip();
+
+            menu.Items.Add("➕ Создать новую папку", null, delegate { CreateFolderAtMouseCursor(); });
+            menu.Items.Add("🎨 Настройки и дизайн", null, delegate { OpenSettings(null); });
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+
+            WinForms.ToolStripMenuItem hoverItem = new WinForms.ToolStripMenuItem("👆 Открывать при наведении");
+            hoverItem.Checked = Config.Settings.OpenOnHover;
+            hoverItem.Click += delegate { Config.Settings.OpenOnHover = !Config.Settings.OpenOnHover; SaveConfigImmediate(); UpdateTrayMenu(); };
+            menu.Items.Add(hoverItem);
+
+            WinForms.ToolStripMenuItem lockItem = new WinForms.ToolStripMenuItem("🔒 Закрепить позиции");
+            lockItem.Checked = Config.Settings.LockPositions;
+            lockItem.Click += delegate { Config.Settings.LockPositions = !Config.Settings.LockPositions; SaveConfigImmediate(); UpdateTrayMenu(); };
+            menu.Items.Add(lockItem);
+
+            menu.Items.Add(new WinForms.ToolStripSeparator());
+            menu.Items.Add("📂 Открыть папку программы", null, delegate { Process.Start(new ProcessStartInfo(BaseDir) { UseShellExecute = true }); });
+            menu.Items.Add("Выход из Super Folders", null, delegate { ExitApp(); });
+
+            _trayIcon.ContextMenuStrip = menu;
+        }
+
+        public void ExitApp()
+        {
+            if (_isShuttingDown) return;
+            _isShuttingDown = true;
+            SaveConfigImmediate();
+            if (_trayIcon != null) { _trayIcon.Visible = false; _trayIcon.Dispose(); _trayIcon = null; }
+            WpfApplication.Current.Shutdown();
+        }
+    }
+
+    // ==================== 1) ADAPTIVE LIQUID GLASS TILE WITH JELLY/WAX PHYSICS ====================
+
+    public class FolderTileWindow : Window
+    {
+        private readonly FolderData _folder;
+        private bool _isDragging;
+        private bool _mouseDown;
+        private WpfPoint _dragStartScreen;
+        private double _startLeft;
+        private double _startTop;
+        private readonly DispatcherTimer _hoverOpenTimer;
+
+        private readonly Border _tileBorder;
+        private readonly ScaleTransform _tileScale;
+        private readonly SkewTransform _tileSkew;
+        private readonly TranslateTransform _tileShift;
+        private readonly Border _sheenOverlay;
+        private readonly Grid _miniGrid;
+        private readonly TextBlock _tileLabel;
+
+        public FolderTileWindow(FolderData folder)
+        {
+            _folder = folder;
+
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = WpfBrushes.Transparent;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Topmost = false;
+            AllowDrop = true;
+            FontFamily = StyleUtil.AppFont;
+
+            _hoverOpenTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
+            _hoverOpenTimer.Tick += delegate
+            {
+                _hoverOpenTimer.Stop();
+                if (!_isDragging && !_mouseDown && _tileBorder.IsMouseOver) AppController.Instance.OpenFolderPopup(_folder, this);
+            };
+
+            StackPanel stack = new StackPanel { Orientation = WpfOrientation.Vertical, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center };
+
+            _tileScale = new ScaleTransform(1.0, 1.0);
+            _tileSkew = new SkewTransform(0.0, 0.0);
+            _tileShift = new TranslateTransform(0.0, 0.0);
+            TransformGroup tg = new TransformGroup();
+            tg.Children.Add(_tileScale);
+            tg.Children.Add(_tileSkew);
+            tg.Children.Add(_tileShift);
+
+            _tileBorder = new Border { Cursor = WpfCursors.Hand, RenderTransformOrigin = new WpfPoint(0.5, 0.5), RenderTransform = tg };
+            Grid tileLayers = new Grid();
+            _sheenOverlay = new Border { IsHitTestVisible = false };
+            _miniGrid = new Grid { Margin = new Thickness(4) };
+            tileLayers.Children.Add(_sheenOverlay);
+            tileLayers.Children.Add(_miniGrid);
+            _tileBorder.Child = tileLayers;
+
+            _tileLabel = new TextBlock { FontFamily = StyleUtil.AppFont, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0), FontSize = 11 };
+
+            stack.Children.Add(_tileBorder);
+            stack.Children.Add(_tileLabel);
+            Content = stack;
+
+            SourceInitialized += delegate
+            {
+                HwndSource src = PresentationSource.FromVisual(this) as HwndSource;
+                if (src != null) src.AddHook(WndProc);
+                Win32Native.SendToDesktopLayer(this);
+            };
+
+            BindInteractions();
+            BindDragDrop();
+            RefreshView();
+        }
+
+        private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+        {
+            if (msg == Win32Native.WM_WINDOWPOSCHANGING)
+            {
+                Win32Native.WINDOWPOS wp = (Win32Native.WINDOWPOS)Marshal.PtrToStructure(lParam, typeof(Win32Native.WINDOWPOS));
+                wp.hwndInsertAfter = Win32Native.HWND_BOTTOM;
+                Marshal.StructureToPtr(wp, lParam, true);
+            }
+            return IntPtr.Zero;
+        }
+
+        public void PlayJelly()
+        {
+            if (AppController.Instance.Config.Settings.JellyEffectEnabled)
+            {
+                StyleUtil.PlayJellyWobble(_tileScale);
+            }
+        }
+
+        private void ResetJellyTilt()
+        {
+            CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            _tileSkew.BeginAnimation(SkewTransform.AngleXProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+            _tileSkew.BeginAnimation(SkewTransform.AngleYProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+            _tileShift.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+            _tileShift.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
+        }
+
+        private void BindInteractions()
+        {
+            _tileBorder.MouseEnter += delegate
+            {
+                GlobalSettings gs = AppController.Instance.Config.Settings;
+                if (gs.TileHoverZoom) AnimateScale(1.06, 1.06);
+                if (gs.OpenOnHover)
+                {
+                    _hoverOpenTimer.Interval = TimeSpan.FromMilliseconds(Math.Max(100, gs.HoverDelayMs));
+                    _hoverOpenTimer.Start();
+                }
+            };
+
+            _tileBorder.MouseMove += delegate(object s, System.Windows.Input.MouseEventArgs e)
+            {
+                if (_mouseDown)
+                {
+                    if (AppController.Instance.Config.Settings.LockPositions) return;
+                    WpfPoint cur = PointToScreen(e.GetPosition(this));
+                    double dpiX = 1.0, dpiY = 1.0;
+                    PresentationSource psrc = PresentationSource.FromVisual(this);
+                    if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
+                    double dx = (cur.X - _dragStartScreen.X) / dpiX;
+                    double dy = (cur.Y - _dragStartScreen.Y) / dpiY;
+
+                    if (!_isDragging && Math.Sqrt(dx * dx + dy * dy) > 5.0)
+                    {
+                        _isDragging = true;
+                        AppController.Instance.NotifyDragStart();
+                    }
+                    if (_isDragging)
+                    {
+                        Left = _startLeft + dx;
+                        Top = _startTop + dy;
+                        AppController.Instance.NotifyDragMove();
+                    }
+                    return;
+                }
+
+                // Subtle wax/jelly bulge & tilt following the cursor (when OpenOnHover is OFF)
+                GlobalSettings gs = AppController.Instance.Config.Settings;
+                if (gs.JellyEffectEnabled && !gs.OpenOnHover && _tileBorder.ActualWidth > 10 && _tileBorder.ActualHeight > 10)
+                {
+                    WpfPoint p = e.GetPosition(_tileBorder);
+                    double nx = (p.X / _tileBorder.ActualWidth - 0.5) * 2.0;  // -1..1
+                    double ny = (p.Y / _tileBorder.ActualHeight - 0.5) * 2.0; // -1..1
+                    _tileSkew.BeginAnimation(SkewTransform.AngleXProperty, null);
+                    _tileSkew.BeginAnimation(SkewTransform.AngleYProperty, null);
+                    _tileShift.BeginAnimation(TranslateTransform.XProperty, null);
+                    _tileShift.BeginAnimation(TranslateTransform.YProperty, null);
+
+                    _tileSkew.AngleX = -ny * 2.4;
+                    _tileSkew.AngleY = nx * 2.4;
+                    _tileShift.X = nx * 2.2;
+                    _tileShift.Y = ny * 2.2;
+
+                    double baseS = gs.TileHoverZoom ? 1.05 : 1.0;
+                    _tileScale.ScaleX = baseS + Math.Abs(nx) * 0.035;
+                    _tileScale.ScaleY = baseS + Math.Abs(ny) * 0.035;
+                }
+            };
+
+            _tileBorder.MouseLeave += delegate
+            {
+                _hoverOpenTimer.Stop();
+                AnimateScale(1.0, 1.0);
+                ResetJellyTilt();
+            };
+
+            _tileBorder.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                _hoverOpenTimer.Stop();
+                ResetJellyTilt();
+                _mouseDown = true; _isDragging = false;
+                _dragStartScreen = PointToScreen(e.GetPosition(this));
+                _startLeft = Left; _startTop = Top;
+                _tileBorder.CaptureMouse();
+            };
+
+            _tileBorder.MouseLeftButtonUp += delegate
+            {
+                if (!_mouseDown) return;
+                _mouseDown = false;
+                _tileBorder.ReleaseMouseCapture();
+
+                if (_isDragging)
+                {
+                    _isDragging = false;
+                    if (AppController.Instance.NotifyDragEndAndCheckTrash(_folder.Id)) return;
+                    WpfPoint safePos = AppController.Instance.ResolveNoOverlap(_folder.Id, Left, Top, Width, Height);
+                    Left = safePos.X; Top = safePos.Y;
+                    _folder.X = Left; _folder.Y = Top;
+                    AppController.Instance.SaveConfig();
+                }
+                else
+                {
+                    PlayJelly();
+                    AppController.Instance.OpenFolderPopup(_folder, this);
+                }
+            };
+
+            _tileBorder.MouseRightButtonUp += delegate { ShowContextMenu(); };
+        }
+
+        private void BindDragDrop()
+        {
+            DragOver += delegate(object s, WpfDragEventArgs e) { e.Effects = e.Data.GetDataPresent(WpfDataFormats.FileDrop) ? WpfDragDropEffects.Move : WpfDragDropEffects.None; e.Handled = true; };
+            Drop += delegate(object s, WpfDragEventArgs e)
+            {
+                string[] paths = e.Data.GetData(WpfDataFormats.FileDrop) as string[];
+                if (paths != null && paths.Length > 0) AddFilePaths(paths);
+            };
+        }
+
+        public void AddFilePaths(string[] paths)
+        {
+            bool changed = false;
+            foreach (string p in paths)
+            {
+                if (string.IsNullOrWhiteSpace(p)) continue;
+                AppEntry entry = DesktopVault.IngestPath(_folder, p);
+                if (entry != null) { _folder.Items.Add(entry); changed = true; }
+            }
+            if (changed)
+            {
+                AppController.Instance.SaveConfig();
+                RefreshView();
+                PlayJelly();
+            }
+        }
+
+        private void AnimateScale(double tx, double ty)
+        {
+            CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+            DoubleAnimation ax = new DoubleAnimation(tx, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+            DoubleAnimation ay = new DoubleAnimation(ty, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+            Timeline.SetDesiredFrameRate(ax, 120);
+            Timeline.SetDesiredFrameRate(ay, 120);
+            _tileScale.BeginAnimation(ScaleTransform.ScaleXProperty, ax);
+            _tileScale.BeginAnimation(ScaleTransform.ScaleYProperty, ay);
+        }
+
+        private void ShowContextMenu()
+        {
+            ContextMenu cm = new ContextMenu();
+            MenuItem mNew = new MenuItem { Header = "➕ Создать новую папку" };
+            mNew.Click += delegate { AppController.Instance.CreateFolderAtMouseCursor(); };
+            cm.Items.Add(mNew);
+
+            MenuItem mStyle = new MenuItem { Header = "🎨 Настроить эту папку" };
+            mStyle.Click += delegate { AppController.Instance.OpenSettings(_folder.Id); };
+            cm.Items.Add(mStyle);
+
+            cm.Items.Add(new Separator());
+            MenuItem mDel = new MenuItem { Header = "🗑 Удалить папку..." };
+            mDel.Click += delegate { AppController.Instance.RequestDeleteFolder(_folder.Id); };
+            cm.Items.Add(mDel);
+
+            cm.IsOpen = true;
+        }
+
+        public void RefreshView()
+        {
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            string bgHex = string.IsNullOrWhiteSpace(_folder.CustomBgHex) ? gs.BgHex : _folder.CustomBgHex;
+            string accentHex = string.IsNullOrWhiteSpace(_folder.CustomAccentHex) ? gs.AccentHex : _folder.CustomAccentHex;
+            string textHex = string.IsNullOrWhiteSpace(_folder.CustomTextHex) ? gs.TextHex : _folder.CustomTextHex;
+            int bgTrans = _folder.CustomBgTransparencyPct >= 0 ? _folder.CustomBgTransparencyPct : gs.BgTransparencyPct;
+            double bgAlpha = StyleUtil.TransparencyToAlpha(bgTrans);
+
+            int cols = _folder.CustomClosedCols > 0 ? _folder.CustomClosedCols : gs.ClosedCols;
+            int rows = _folder.CustomClosedRows > 0 ? _folder.CustomClosedRows : gs.ClosedRows;
+            int cellPx = _folder.CustomClosedCellPx > 0 ? _folder.CustomClosedCellPx : gs.ClosedCellPx;
+            int tileW = StyleUtil.ComputeClosedWidth(cols, cellPx);
+            int tileH = StyleUtil.ComputeClosedHeight(rows, cellPx);
+
+            int rawRad = _folder.CustomCornerRadius >= 0 ? _folder.CustomCornerRadius : gs.CornerRadius;
+            double rad = Math.Min(rawRad, Math.Min(tileW, tileH) / 2.0);
+
+            _tileBorder.Width = tileW;
+            _tileBorder.Height = tileH;
+            _tileBorder.CornerRadius = new CornerRadius(rad);
+            _tileBorder.Background = StyleUtil.MakeBrush(bgHex, bgAlpha);
+            _tileBorder.BorderThickness = new Thickness(Math.Max(1.0, gs.BorderThickness));
+
+            if (gs.LiquidGlassEnabled)
+            {
+                double sheenK = gs.LiquidSheenPct / 100.0;
+                _tileBorder.BorderBrush = StyleUtil.MakeLiquidRimBrush(accentHex, Math.Max(0.35, sheenK));
+                _sheenOverlay.CornerRadius = new CornerRadius(Math.Max(0, rad - 1));
+                _sheenOverlay.Background = StyleUtil.MakeLiquidSheenBrush(sheenK, StyleUtil.IsLightColor(bgHex));
+                _sheenOverlay.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _tileBorder.BorderBrush = StyleUtil.MakeBrush(accentHex, 0.35);
+                _sheenOverlay.Visibility = Visibility.Collapsed;
+            }
+
+            _miniGrid.Margin = new Thickness(cellPx < 26 ? 4 : 5);
+
+            _tileLabel.Text = _folder.Name;
+            _tileLabel.FontSize = Math.Max(9, Math.Min(16, gs.LabelFontSize));
+            _tileLabel.Foreground = StyleUtil.MakeBrush(textHex, 1.0);
+            _tileLabel.MaxWidth = Math.Max(tileW + 14, 72);
+            _tileLabel.Visibility = gs.ShowLabel ? Visibility.Visible : Visibility.Collapsed;
+            _tileLabel.Background = gs.LabelBackdrop ? StyleUtil.MakeBrush("#000000", 0.42) : WpfBrushes.Transparent;
+            _tileLabel.Padding = gs.LabelBackdrop ? new Thickness(5, 1, 5, 1) : new Thickness(0);
+
+            BuildExactMiniGrid(_miniGrid, _folder.Items, cols, rows, textHex, cellPx, false, StyleUtil.IsLightColor(bgHex));
+
+            Width = Math.Max(tileW + 24, 80);
+            Height = tileH + (gs.ShowLabel ? 36 : 22);
+            Left = _folder.X;
+            Top = _folder.Y;
+            Win32Native.SendToDesktopLayer(this);
+        }
+
+        public static void BuildExactMiniGrid(Grid targetGrid, List<AppEntry> items, int cols, int rows, string textHex, int cellPx, bool previewDemo, bool isLightBg)
+        {
+            targetGrid.Children.Clear();
+            targetGrid.RowDefinitions.Clear();
+            targetGrid.ColumnDefinitions.Clear();
+
+            if (!previewDemo && (items == null || items.Count == 0))
+            {
+                targetGrid.Children.Add(new TextBlock
+                {
+                    Text = "+", FontSize = cellPx < 28 ? 19 : 24, FontWeight = FontWeights.Light,
+                    HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center,
+                    Foreground = StyleUtil.MakeBrush(textHex, 0.7)
+                });
+                return;
+            }
+
+            for (int r = 0; r < rows; r++) targetGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            for (int c = 0; c < cols; c++) targetGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            int maxSlots = cols * rows;
+            double m = cellPx < 28 ? 1.2 : 1.8;
+            double rad = cellPx < 28 ? 4 : 6;
+            string[] demoColors = new string[] { "#60A5FA", "#A855F7", "#22C55E", "#FACC15", "#FB923C", "#EC4899", "#38BDF8", "#EF4444", "#10B981" };
+
+            for (int i = 0; i < maxSlots; i++)
+            {
+                Border slot = new Border { Margin = new Thickness(m), CornerRadius = new CornerRadius(rad) };
+                if (previewDemo)
+                {
+                    slot.Background = StyleUtil.MakeBrush(demoColors[i % demoColors.Length], 0.85);
+                }
+                else
+                {
+                    string slotTint = isLightBg ? "#0F172A" : "#FFFFFF";
+                    slot.Background = StyleUtil.MakeBrush(slotTint, i < items.Count ? (isLightBg ? 0.12 : 0.10) : (isLightBg ? 0.05 : 0.03));
+                    slot.BorderBrush = StyleUtil.MakeBrush(slotTint, isLightBg ? 0.16 : 0.08);
+                    slot.BorderThickness = new Thickness(0.8);
+                    if (i < items.Count)
+                    {
+                        AppEntry entry = items[i];
+                        ImageSource icon = Win32Native.GetIconForTarget(entry.Target, entry.IsUrl);
+                        if (icon != null) slot.Child = new System.Windows.Controls.Image { Source = icon, Margin = new Thickness(1.5), Stretch = Stretch.Uniform };
+                        else slot.Child = new TextBlock { Text = entry.IsUrl ? "🌐" : "📄", FontSize = Math.Max(8, cellPx * 0.42), HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center };
+                    }
+                }
+                Grid.SetRow(slot, i / cols);
+                Grid.SetColumn(slot, i % cols);
+                targetGrid.Children.Add(slot);
+            }
+        }
+    }
+
+    // ==================== 2) SILKY LIQUID GLASS POPUP (EXACT COLUMN/ROW FIT, ZERO RIGHT GAP) ====================
+
+    public class FolderPopupWindow : Window
+    {
+        public FolderData CurrentFolder { get; private set; }
+        public bool IsOpen { get; private set; }
+
+        private FolderTileWindow _anchorTile;
+        private bool _isClosing;
+        private bool _showAddBar;
+        private int _outsideTicks;
+        private readonly DispatcherTimer _hoverWatchTimer;
+
+        private readonly Border _card;
+        private readonly Border _liquidSheenLayer;
+        private readonly Border _cursorGlowLayer;
+        private readonly RadialGradientBrush _cursorGlowBrush;
+        private readonly ScaleTransform _scale;
+        private readonly TranslateTransform _translate;
+
+        private readonly Border _headerBorder;
+        private readonly Border _btnSort;
+        private readonly Border _btnGear;
+        private readonly Border _btnClose;
+        private readonly TextBox _titleBox;
+        private readonly TextBlock _countBadge;
+        private readonly Border _addBar;
+        private readonly StackPanel _urlPanel;
+        private readonly TextBox _urlNameBox;
+        private readonly TextBox _urlTargetBox;
+        private readonly WrapPanel _appsPanel;
+
+        public FolderPopupWindow()
+        {
+            WindowStyle = WindowStyle.None;
+            AllowsTransparency = true;
+            Background = WpfBrushes.Transparent;
+            ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false;
+            Topmost = true;
+            AllowDrop = true;
+            FontFamily = StyleUtil.AppFont;
+
+            _hoverWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(160) };
+            _hoverWatchTimer.Tick += delegate
+            {
+                if (!IsOpen || _isClosing || !AppController.Instance.Config.Settings.OpenOnHover) { _hoverWatchTimer.Stop(); return; }
+                if (_titleBox.IsFocused || _showAddBar) { _outsideTicks = 0; return; }
+
+                bool insidePopup = IsCursorInsideWindow(this, 8);
+                bool insideTile = _anchorTile != null && IsCursorInsideWindow(_anchorTile, 6);
+                if (insidePopup || insideTile) _outsideTicks = 0;
+                else
+                {
+                    _outsideTicks++;
+                    if (_outsideTicks >= 2) { _hoverWatchTimer.Stop(); CloseSmoothly(); }
+                }
+            };
+
+            _scale = new ScaleTransform(1.0, 1.0);
+            _translate = new TranslateTransform(0.0, 0.0);
+            TransformGroup tg = new TransformGroup();
+            tg.Children.Add(_scale);
+            tg.Children.Add(_translate);
+
+            _card = new Border { Margin = new Thickness(10), RenderTransformOrigin = new WpfPoint(0.5, 0.5), RenderTransform = tg, Opacity = 0.0 };
+
+            Grid cardLayers = new Grid();
+            _liquidSheenLayer = new Border { IsHitTestVisible = false };
+            cardLayers.Children.Add(_liquidSheenLayer);
+
+            _cursorGlowBrush = new RadialGradientBrush { MappingMode = BrushMappingMode.Absolute, RadiusX = 180, RadiusY = 180, Center = new WpfPoint(-500, -500), GradientOrigin = new WpfPoint(-500, -500) };
+            _cursorGlowLayer = new Border { IsHitTestVisible = false, Opacity = 0.0, Background = _cursorGlowBrush };
+            cardLayers.Children.Add(_cursorGlowLayer);
+
+            _card.MouseEnter += delegate
+            {
+                _outsideTicks = 0;
+                if (AppController.Instance.Config.Settings.CursorGlowEnabled)
+                {
+                    DoubleAnimation fadeIn = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(160));
+                    Timeline.SetDesiredFrameRate(fadeIn, 120);
+                    _cursorGlowLayer.BeginAnimation(OpacityProperty, fadeIn);
+                }
+            };
+            _card.MouseMove += delegate(object s, System.Windows.Input.MouseEventArgs e)
+            {
+                if (!AppController.Instance.Config.Settings.CursorGlowEnabled) return;
+                WpfPoint pt = e.GetPosition(_card);
+                _cursorGlowBrush.Center = pt;
+                _cursorGlowBrush.GradientOrigin = pt;
+            };
+            _card.MouseLeave += delegate
+            {
+                DoubleAnimation fadeOut = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(180));
+                Timeline.SetDesiredFrameRate(fadeOut, 120);
+                _cursorGlowLayer.BeginAnimation(OpacityProperty, fadeOut);
+            };
+
+            DockPanel dock = new DockPanel();
+
+            _headerBorder = new Border { Padding = new Thickness(14, 10, 10, 10), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.10) };
+            DockPanel.SetDock(_headerBorder, Dock.Top);
+
+            DockPanel hd = new DockPanel();
+            StackPanel rightBtns = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
+            DockPanel.SetDock(rightBtns, Dock.Right);
+
+            _btnSort = StyleUtil.MakeVectorIconButton(StyleUtil.SortSvg, "Сортировка файлов", 26, "#3B82F6", delegate { ShowSortMenu(); });
+            _btnGear = StyleUtil.MakeVectorIconButton(StyleUtil.GearSvg, "Настроить эту папку", 26, "#3B82F6", delegate
+            {
+                string id = CurrentFolder != null ? CurrentFolder.Id : null;
+                CloseSmoothly();
+                AppController.Instance.OpenSettings(id);
+            });
+            _btnClose = StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, "Закрыть (Esc)", 26, "#EF4444", delegate { CloseSmoothly(); });
+            rightBtns.Children.Add(_btnSort);
+            rightBtns.Children.Add(_btnGear);
+            rightBtns.Children.Add(_btnClose);
+            hd.Children.Add(rightBtns);
+
+            _countBadge = new TextBlock { FontSize = 11, FontWeight = FontWeights.SemiBold, VerticalAlignment = WpfVerticalAlignment.Center, Margin = new Thickness(6, 0, 6, 0), Opacity = 0.65 };
+            DockPanel.SetDock(_countBadge, Dock.Right);
+            hd.Children.Add(_countBadge);
+
+            _titleBox = new TextBox { Background = WpfBrushes.Transparent, BorderThickness = new Thickness(0), FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = WpfVerticalAlignment.Center, CaretBrush = WpfBrushes.White };
+            _titleBox.TextChanged += delegate { if (_titleBox.IsFocused) CommitRename(); };
+            _titleBox.LostFocus += delegate { CommitRename(); };
+            _titleBox.KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Enter) { CommitRename(); Keyboard.ClearFocus(); } };
+            hd.Children.Add(_titleBox);
+            _headerBorder.Child = hd;
+            dock.Children.Add(_headerBorder);
+
+            _addBar = new Border { Visibility = Visibility.Collapsed, Padding = new Thickness(12, 8, 12, 6), Background = StyleUtil.MakeBrush("#000000", 0.24), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.08) };
+            DockPanel.SetDock(_addBar, Dock.Top);
+
+            StackPanel addStack = new StackPanel();
+            WrapPanel addBtns = new WrapPanel();
+            addBtns.Children.Add(StyleUtil.MakePillButton("📄 Файл / ярлык", "#1E293B", "#334155", delegate { PickFiles(); }));
+            addBtns.Children.Add(StyleUtil.MakePillButton("📁 Папка Windows", "#1E293B", "#334155", delegate { PickDirectory(); }));
+            addBtns.Children.Add(StyleUtil.MakePillButton("🌐 Сайт / URL", "#1E293B", "#334155", delegate { _urlPanel.Visibility = _urlPanel.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible; }));
+            addStack.Children.Add(addBtns);
+
+            _urlPanel = new StackPanel { Orientation = WpfOrientation.Horizontal, Visibility = Visibility.Collapsed, Margin = new Thickness(0, 4, 0, 2) };
+            _urlNameBox = MakeMiniInput("Название", 100);
+            _urlTargetBox = MakeMiniInput("https://...", 145);
+            _urlPanel.Children.Add(_urlNameBox);
+            _urlPanel.Children.Add(_urlTargetBox);
+            _urlPanel.Children.Add(StyleUtil.MakePillButton("Ок", "#3B82F6", "#2563EB", delegate { AddUrlFromInputs(); }));
+            addStack.Children.Add(_urlPanel);
+
+            _addBar.Child = addStack;
+            dock.Children.Add(_addBar);
+
+            ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(8, 8, 4, 10) };
+            _appsPanel = new WrapPanel();
+            scroll.Content = _appsPanel;
+            dock.Children.Add(scroll);
+
+            cardLayers.Children.Add(dock);
+            _card.Child = cardLayers;
+            Content = _card;
+
+            DragOver += delegate(object s, WpfDragEventArgs e) { e.Effects = e.Data.GetDataPresent(WpfDataFormats.FileDrop) ? WpfDragDropEffects.Move : WpfDragDropEffects.None; e.Handled = true; };
+            Drop += delegate(object s, WpfDragEventArgs e)
+            {
+                string[] paths = e.Data.GetData(WpfDataFormats.FileDrop) as string[];
+                if (paths != null && paths.Length > 0 && CurrentFolder != null) AddFilePaths(paths);
+            };
+
+            Deactivated += delegate { CommitRename(); if (IsOpen && !_isClosing) CloseSmoothly(); };
+            KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Escape && IsOpen) CloseSmoothly(); };
+        }
+
+        private bool IsCursorInsideWindow(Window w, double pad)
+        {
+            try
+            {
+                System.Drawing.Point pt = WinForms.Cursor.Position;
+                double dpiX = 1.0, dpiY = 1.0;
+                PresentationSource psrc = PresentationSource.FromVisual(w);
+                if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
+                double cx = pt.X / dpiX, cy = pt.Y / dpiY;
+                return cx >= (w.Left - pad) && cx <= (w.Left + w.Width + pad) && cy >= (w.Top - pad) && cy <= (w.Top + w.Height + pad);
+            }
+            catch { return false; }
+        }
+
+        private TextBox MakeMiniInput(string placeholder, double width)
+        {
+            TextBox tb = new TextBox
+            {
+                Width = width, Margin = new Thickness(0, 0, 6, 6), Padding = new Thickness(7, 5, 7, 5),
+                Background = StyleUtil.MakeBrush("#000000", 0.35), Foreground = WpfBrushes.White,
+                BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.2), BorderThickness = new Thickness(1), CaretBrush = WpfBrushes.White, FontSize = 12, Text = placeholder
+            };
+            tb.GotFocus += delegate { if (tb.Text == placeholder) tb.Text = ""; };
+            tb.LostFocus += delegate { if (string.IsNullOrWhiteSpace(tb.Text)) tb.Text = placeholder; };
+            return tb;
+        }
+
+        private void CommitRename()
+        {
+            if (CurrentFolder == null) return;
+            string trimmed = (_titleBox.Text ?? "").Trim();
+            if (!string.IsNullOrEmpty(trimmed) && trimmed != CurrentFolder.Name)
+            {
+                string oldName = CurrentFolder.Name;
+                CurrentFolder.Name = trimmed;
+                DesktopVault.RenameFolderStorage(CurrentFolder, oldName, trimmed);
+                AppController.Instance.SaveConfig();
+                AppController.Instance.RefreshTileById(CurrentFolder.Id);
+            }
+        }
+
+        public void OpenForFolder(FolderData folder, FolderTileWindow anchorTile)
+        {
+            _hoverWatchTimer.Stop();
+            _outsideTicks = 0;
+            _anchorTile = anchorTile;
+            _isClosing = false;
+            if (DesktopVault.SyncFolderWithDisk(folder))
+            {
+                AppController.Instance.SaveConfig();
+                AppController.Instance.RefreshTileById(folder.Id);
+            }
+            CurrentFolder = folder;
+            IsOpen = true;
+            _showAddBar = false;
+            _addBar.Visibility = Visibility.Collapsed;
+            _urlPanel.Visibility = Visibility.Collapsed;
+
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            int openCols = folder.CustomOpenCols > 0 ? folder.CustomOpenCols : gs.OpenCols;
+            int openRows = folder.CustomOpenRows > 0 ? folder.CustomOpenRows : gs.OpenRows;
+            double popW = StyleUtil.ComputeOpenWidth(openCols, gs.IconSize);
+            double popH = StyleUtil.ComputeOpenHeight(openRows, gs.IconSize);
+
+            double centerX = anchorTile.Left + anchorTile.Width / 2.0;
+            double centerY = anchorTile.Top + anchorTile.Height / 2.0;
+
+            double dpiX = 1.0, dpiY = 1.0;
+            PresentationSource psrc = PresentationSource.FromVisual(anchorTile);
+            if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
+
+            WinForms.Screen scr = WinForms.Screen.FromPoint(new System.Drawing.Point((int)(centerX * dpiX), (int)(centerY * dpiY)));
+            double waLeft = scr.WorkingArea.Left / dpiX, waTop = scr.WorkingArea.Top / dpiY;
+            double waRight = scr.WorkingArea.Right / dpiX, waBottom = scr.WorkingArea.Bottom / dpiY;
+
+            string openPos = gs.OpenPosition ?? "bottom";
+            double gap = 6.0;
+            double rawX = centerX - popW / 2.0;
+            double rawY = centerY - popH / 2.0;
+
+            if (openPos == "bottom")
+            {
+                rawX = centerX - popW / 2.0;
+                rawY = anchorTile.Top + anchorTile.Height + gap;
+                if (rawY + popH > waBottom - 10)
+                {
+                    double altY = anchorTile.Top - popH - gap;
+                    if (altY >= waTop + 10) rawY = altY;
+                }
+            }
+            else if (openPos == "top")
+            {
+                rawX = centerX - popW / 2.0;
+                rawY = anchorTile.Top - popH - gap;
+                if (rawY < waTop + 10)
+                {
+                    double altY = anchorTile.Top + anchorTile.Height + gap;
+                    if (altY + popH <= waBottom - 10) rawY = altY;
+                }
+            }
+            else if (openPos == "right")
+            {
+                rawX = anchorTile.Left + anchorTile.Width + gap;
+                rawY = centerY - popH / 2.0;
+                if (rawX + popW > waRight - 10)
+                {
+                    double altX = anchorTile.Left - popW - gap;
+                    if (altX >= waLeft + 10) rawX = altX;
+                }
+            }
+            else if (openPos == "left")
+            {
+                rawX = anchorTile.Left - popW - gap;
+                rawY = centerY - popH / 2.0;
+                if (rawX < waLeft + 10)
+                {
+                    double altX = anchorTile.Left + anchorTile.Width + gap;
+                    if (altX + popW <= waRight - 10) rawX = altX;
+                }
+            }
+
+            double targetX = Math.Max(waLeft + 10, Math.Min(rawX, waRight - popW - 10));
+            double targetY = Math.Max(waTop + 10, Math.Min(rawY, waBottom - popH - 10));
+
+            _card.BeginAnimation(OpacityProperty, null);
+            _scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            _scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            _translate.BeginAnimation(TranslateTransform.YProperty, null);
+
+            Width = popW;
+            Height = popH;
+            Left = targetX;
+            Top = targetY;
+
+            RefreshCurrentView();
+
+            string style = gs.AnimStyle ?? "smooth";
+            if (style == "none")
+            {
+                _card.Opacity = 1.0; _scale.ScaleX = 1.0; _scale.ScaleY = 1.0; _translate.Y = 0.0;
+                Show(); Activate();
+                if (gs.OpenOnHover) _hoverWatchTimer.Start();
+                return;
+            }
+
+            double startScale = (style == "smooth") ? 0.86 : 1.0;
+            double startY = (style == "slide") ? 18.0 : 0.0;
+
+            _card.Opacity = 0.0; _scale.ScaleX = startScale; _scale.ScaleY = startScale; _translate.Y = startY; _cursorGlowLayer.Opacity = 0.0;
+
+            Show();
+            Activate();
+
+            int dur = Math.Max(80, gs.AnimDurationMs);
+            Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(delegate
+            {
+                if (!IsOpen || _isClosing) return;
+                CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+                DoubleAnimation opAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(dur)) { EasingFunction = ease };
+                Timeline.SetDesiredFrameRate(opAnim, 120);
+                _card.BeginAnimation(OpacityProperty, opAnim);
+
+                if (style == "smooth")
+                {
+                    DoubleAnimation sx = new DoubleAnimation(startScale, 1.0, TimeSpan.FromMilliseconds(dur)) { EasingFunction = ease };
+                    DoubleAnimation sy = new DoubleAnimation(startScale, 1.0, TimeSpan.FromMilliseconds(dur)) { EasingFunction = ease };
+                    Timeline.SetDesiredFrameRate(sx, 120); Timeline.SetDesiredFrameRate(sy, 120);
+                    _scale.BeginAnimation(ScaleTransform.ScaleXProperty, sx);
+                    _scale.BeginAnimation(ScaleTransform.ScaleYProperty, sy);
+                }
+                else if (style == "slide")
+                {
+                    DoubleAnimation ty = new DoubleAnimation(startY, 0.0, TimeSpan.FromMilliseconds(dur)) { EasingFunction = ease };
+                    Timeline.SetDesiredFrameRate(ty, 120);
+                    _translate.BeginAnimation(TranslateTransform.YProperty, ty);
+                }
+
+                if (gs.OpenOnHover) _hoverWatchTimer.Start();
+            }));
+        }
+
+        public void CloseSmoothly()
+        {
+            if (!IsOpen || _isClosing) return;
+            CommitRename();
+            _hoverWatchTimer.Stop();
+
+            string style = AppController.Instance.Config.Settings.AnimStyle ?? "smooth";
+            if (style == "none")
+            {
+                IsOpen = false; _isClosing = false; _appsPanel.Children.Clear(); Hide(); Win32Native.TrimMemory();
+                return;
+            }
+
+            _isClosing = true;
+            int dur = Math.Max(60, (int)(AppController.Instance.Config.Settings.AnimDurationMs * 0.55));
+            CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+            DoubleAnimation op = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(dur)) { EasingFunction = ease };
+            Timeline.SetDesiredFrameRate(op, 120);
+            op.Completed += delegate
+            {
+                IsOpen = false; _isClosing = false; _appsPanel.Children.Clear(); Hide(); Win32Native.TrimMemory();
+            };
+            _card.BeginAnimation(OpacityProperty, op);
+        }
+
+        public void RefreshCurrentView()
+        {
+            if (CurrentFolder == null) return;
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            string popupHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomBgHex) ? gs.PopupBgHex : CurrentFolder.CustomBgHex;
+            string accentHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomAccentHex) ? gs.AccentHex : CurrentFolder.CustomAccentHex;
+            string textHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomTextHex) ? gs.TextHex : CurrentFolder.CustomTextHex;
+            string glowHex = string.IsNullOrWhiteSpace(gs.CursorGlowHex) ? "#60A5FA" : gs.CursorGlowHex;
+            int popTrans = CurrentFolder.CustomPopupTransparencyPct >= 0 ? CurrentFolder.CustomPopupTransparencyPct : gs.PopupTransparencyPct;
+            double popAlpha = StyleUtil.TransparencyToAlpha(popTrans);
+
+            int rawRad = CurrentFolder.CustomCornerRadius >= 0 ? CurrentFolder.CustomCornerRadius : gs.CornerRadius;
+            double rad = Math.Max(0, rawRad + 2);
+
+            _card.CornerRadius = new CornerRadius(rad);
+            _card.Background = StyleUtil.MakeBrush(popupHex, popAlpha);
+            _card.BorderThickness = new Thickness(Math.Max(1.0, gs.BorderThickness));
+
+            if (gs.LiquidGlassEnabled)
+            {
+                double sheenK = gs.LiquidSheenPct / 100.0;
+                _card.BorderBrush = StyleUtil.MakeLiquidRimBrush(accentHex, Math.Max(0.4, sheenK));
+                _liquidSheenLayer.CornerRadius = new CornerRadius(Math.Max(0, rad - 1));
+                _liquidSheenLayer.Background = StyleUtil.MakeLiquidSheenBrush(sheenK, StyleUtil.IsLightColor(popupHex));
+                _liquidSheenLayer.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _card.BorderBrush = StyleUtil.MakeBrush(accentHex, 0.42);
+                _liquidSheenLayer.Visibility = Visibility.Collapsed;
+            }
+
+            double glowK = Math.Max(0.05, Math.Min(0.85, (gs.CursorGlowIntensityPct / 100.0) * 0.55));
+            double glowR = Math.Max(80, Math.Min(320, gs.CursorGlowRadius));
+            WpfColor gc = StyleUtil.ParseColor(glowHex, 1.0);
+            _cursorGlowLayer.CornerRadius = new CornerRadius(Math.Max(0, rad - 1));
+            _cursorGlowBrush.RadiusX = glowR; _cursorGlowBrush.RadiusY = glowR;
+            _cursorGlowBrush.GradientStops.Clear();
+            _cursorGlowBrush.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(255 * glowK), gc.R, gc.G, gc.B), 0.0));
+            _cursorGlowBrush.GradientStops.Add(new GradientStop(WpfColor.FromArgb((byte)(100 * glowK), gc.R, gc.G, gc.B), 0.45));
+            _cursorGlowBrush.GradientStops.Add(new GradientStop(WpfColor.FromArgb(0, gc.R, gc.G, gc.B), 1.0));
+
+            bool isLightHdr = StyleUtil.IsLightColor(popupHex);
+            _headerBorder.BorderBrush = StyleUtil.MakeBrush(isLightHdr ? "#0F172A" : "#FFFFFF", isLightHdr ? 0.12 : 0.10);
+            Border[] hdrBtns = new Border[] { _btnSort, _btnGear, _btnClose };
+            foreach (Border hb in hdrBtns)
+            {
+                hb.Background = StyleUtil.MakeBrush(isLightHdr ? "#0F172A" : "#FFFFFF", isLightHdr ? 0.10 : 0.09);
+                System.Windows.Shapes.Path icoP = hb.Child as System.Windows.Shapes.Path;
+                if (icoP != null) icoP.Fill = StyleUtil.MakeBrush(isLightHdr ? "#1E293B" : "#E2E8F0", 0.92);
+            }
+            _titleBox.CaretBrush = StyleUtil.MakeBrush(textHex, 1.0);
+
+            if (!_titleBox.IsFocused) _titleBox.Text = CurrentFolder.Name;
+            _titleBox.Foreground = StyleUtil.MakeBrush(textHex, 1.0);
+            _countBadge.Text = CurrentFolder.Items.Count.ToString();
+            _countBadge.Foreground = StyleUtil.MakeBrush(textHex, 0.72);
+
+            _appsPanel.Children.Clear();
+            double iconSize = Math.Max(30, Math.Min(50, gs.IconSize));
+            double cardW = iconSize + 36;
+
+            foreach (AppEntry item in CurrentFolder.Items)
+            {
+                AppEntry captured = item;
+                ScaleTransform itemScale = new ScaleTransform(1.0, 1.0);
+                TranslateTransform itemShift = new TranslateTransform(0.0, 0.0);
+                TransformGroup itemTg = new TransformGroup();
+                itemTg.Children.Add(itemScale);
+                itemTg.Children.Add(itemShift);
+                bool isManualSort = (CurrentFolder.SortMode ?? "manual") == "manual";
+                Grid card = new Grid
+                {
+                    Width = cardW, Margin = new Thickness(4), Cursor = WpfCursors.Hand,
+                    ToolTip = captured.Name + (isManualSort ? " (перетащи для смены порядка или наружу на стол)" : " (потяни наружу, чтобы вытащить на стол)"),
+                    RenderTransformOrigin = new WpfPoint(0.5, 0.5), RenderTransform = itemTg,
+                    Tag = itemShift
+                };
+                Border bg = new Border { CornerRadius = new CornerRadius(12), Background = WpfBrushes.Transparent, Padding = new Thickness(4, 8, 4, 6) };
+                StackPanel sp = new StackPanel { Orientation = WpfOrientation.Vertical };
+
+                bool isLightPop = StyleUtil.IsLightColor(popupHex);
+                string cellTint = isLightPop ? "#0F172A" : "#FFFFFF";
+                Border iconBox = new Border
+                {
+                    Width = iconSize + 12, Height = iconSize + 12, CornerRadius = new CornerRadius(13),
+                    Background = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.09 : 0.09),
+                    BorderBrush = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.18 : 0.14),
+                    BorderThickness = new Thickness(1), HorizontalAlignment = WpfHorizontalAlignment.Center
+                };
+
+                ImageSource ico = Win32Native.GetIconForTarget(captured.Target, captured.IsUrl);
+                if (ico != null) iconBox.Child = new System.Windows.Controls.Image { Source = ico, Width = iconSize, Height = iconSize, Stretch = Stretch.Uniform };
+                else iconBox.Child = new TextBlock { Text = captured.IsUrl ? "🌐" : "📄", FontSize = iconSize * 0.55, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center };
+
+                TextBlock lbl = new TextBlock
+                {
+                    Text = captured.Name, Foreground = StyleUtil.MakeBrush(textHex, 1.0), FontSize = 11,
+                    TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+                    TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 30, Margin = new Thickness(0, 5, 0, 0)
+                };
+
+                sp.Children.Add(iconBox);
+                sp.Children.Add(lbl);
+                bg.Child = sp;
+                card.Children.Add(bg);
+
+                Border delBtn = StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, captured.StoredInVault ? "Вернуть на стол" : "Убрать", 18, "#EF4444", delegate { RemoveEntry(captured); });
+                delBtn.HorizontalAlignment = WpfHorizontalAlignment.Right; delBtn.VerticalAlignment = WpfVerticalAlignment.Top; delBtn.Margin = new Thickness(0, 2, 2, 0); delBtn.Visibility = Visibility.Collapsed;
+                card.Children.Add(delBtn);
+
+                bool itemMouseDown = false;
+                bool itemDragged = false;
+                bool itemReordering = false;
+                bool orderChanged = false;
+                WpfPoint itemDownPt = new WpfPoint(0, 0);
+                WpfPoint dragAnchorPanel = new WpfPoint(0, 0);
+
+                Action finishReorder = delegate
+                {
+                    if (!itemReordering) return;
+                    itemReordering = false;
+                    itemMouseDown = false;
+                    itemDragged = false;
+                    if (card.IsMouseCaptured) card.ReleaseMouseCapture();
+                    Panel.SetZIndex(card, 0);
+                    card.Opacity = 1.0;
+
+                    CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+                    DoubleAnimation ax = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+                    DoubleAnimation ay = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+                    DoubleAnimation asx = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+                    DoubleAnimation asy = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
+                    Timeline.SetDesiredFrameRate(ax, 120); Timeline.SetDesiredFrameRate(ay, 120);
+                    Timeline.SetDesiredFrameRate(asx, 120); Timeline.SetDesiredFrameRate(asy, 120);
+                    itemShift.BeginAnimation(TranslateTransform.XProperty, ax);
+                    itemShift.BeginAnimation(TranslateTransform.YProperty, ay);
+                    itemScale.BeginAnimation(ScaleTransform.ScaleXProperty, asx);
+                    itemScale.BeginAnimation(ScaleTransform.ScaleYProperty, asy);
+
+                    if (orderChanged && CurrentFolder != null)
+                    {
+                        orderChanged = false;
+                        AppController.Instance.SaveConfig();
+                        AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                    }
+                };
+
+                card.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+                {
+                    if (e.ClickCount >= 2)
+                    {
+                        itemMouseDown = false;
+                        itemDragged = false;
+                        LaunchEntry(captured);
+                        e.Handled = true;
+                        return;
+                    }
+                    itemMouseDown = true;
+                    itemDragged = false;
+                    itemReordering = false;
+                    orderChanged = false;
+                    itemDownPt = e.GetPosition(this);
+                    dragAnchorPanel = e.GetPosition(_appsPanel);
+                };
+                card.MouseMove += delegate(object s, System.Windows.Input.MouseEventArgs e)
+                {
+                    if (e.LeftButton != MouseButtonState.Pressed)
+                    {
+                        if (itemReordering) finishReorder();
+                        return;
+                    }
+
+                    if (itemReordering)
+                    {
+                        // If dragged outside the folder window -> hand off to Drag-Out-to-Desktop!
+                        if (!IsCursorInsideWindow(this, 8))
+                        {
+                            itemReordering = false;
+                            itemDragged = true;
+                            itemMouseDown = false;
+                            if (card.IsMouseCaptured) card.ReleaseMouseCapture();
+                            Panel.SetZIndex(card, 0);
+                            card.Opacity = 1.0;
+                            itemShift.BeginAnimation(TranslateTransform.XProperty, null);
+                            itemShift.BeginAnimation(TranslateTransform.YProperty, null);
+                            itemShift.X = 0; itemShift.Y = 0;
+                            itemScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                            itemScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                            itemScale.ScaleX = 1.0; itemScale.ScaleY = 1.0;
+
+                            if (!captured.IsUrl && (File.Exists(captured.Target) || Directory.Exists(captured.Target)))
+                            {
+                                if (captured.StoredInVault)
+                                {
+                                    WpfDataObject data = new WpfDataObject(WpfDataFormats.FileDrop, new string[] { captured.Target });
+                                    DragDrop.DoDragDrop(card, data, WpfDragDropEffects.Move);
+                                    if (!IsCursorInsideWindow(this, 0)) RemoveEntry(captured, true);
+                                }
+                                else
+                                {
+                                    if (!IsCursorInsideWindow(this, 0)) RemoveEntry(captured, true);
+                                }
+                            }
+                            return;
+                        }
+
+                        WpfPoint curPanel = e.GetPosition(_appsPanel);
+                        itemShift.BeginAnimation(TranslateTransform.XProperty, null);
+                        itemShift.BeginAnimation(TranslateTransform.YProperty, null);
+                        itemShift.X = curPanel.X - dragAnchorPanel.X;
+                        itemShift.Y = curPanel.Y - dragAnchorPanel.Y;
+
+                        if (CurrentFolder == null) return;
+                        int itemCount = CurrentFolder.Items.Count;
+                        int curIdx = _appsPanel.Children.IndexOf(card);
+                        if (curIdx < 0 || curIdx >= itemCount) return;
+
+                        // Find which item slot the cursor is over (strictly within existing items 0..itemCount-1)
+                        int targetIdx = -1;
+                        for (int idx = 0; idx < itemCount; idx++)
+                        {
+                            FrameworkElement fe = _appsPanel.Children[idx] as FrameworkElement;
+                            if (fe == null || fe == card) continue;
+                            TranslateTransform ntt = fe.Tag as TranslateTransform;
+                            WpfPoint feVis = fe.TranslatePoint(new WpfPoint(0, 0), _appsPanel);
+                            double slotX = feVis.X - (ntt != null ? ntt.X : 0.0);
+                            double slotY = feVis.Y - (ntt != null ? ntt.Y : 0.0);
+                            if (curPanel.X >= slotX && curPanel.X <= slotX + fe.ActualWidth &&
+                                curPanel.Y >= slotY && curPanel.Y <= slotY + fe.ActualHeight)
+                            {
+                                targetIdx = idx;
+                                break;
+                            }
+                        }
+
+                        if (targetIdx >= 0 && targetIdx != curIdx)
+                        {
+                            // FLIP step 1: capture visual positions before move
+                            Dictionary<FrameworkElement, WpfPoint> oldVis = new Dictionary<FrameworkElement, WpfPoint>();
+                            for (int idx = 0; idx < itemCount; idx++)
+                            {
+                                FrameworkElement fe = _appsPanel.Children[idx] as FrameworkElement;
+                                if (fe != null) oldVis[fe] = fe.TranslatePoint(new WpfPoint(0, 0), _appsPanel);
+                            }
+                            double oldDragSlotX = oldVis[card].X - itemShift.X;
+                            double oldDragSlotY = oldVis[card].Y - itemShift.Y;
+
+                            // Reorder data + visual children
+                            CurrentFolder.Items.RemoveAt(curIdx);
+                            CurrentFolder.Items.Insert(targetIdx, captured);
+                            _appsPanel.Children.RemoveAt(curIdx);
+                            _appsPanel.Children.Insert(targetIdx, card);
+                            orderChanged = true;
+
+                            // Zero transforms temporarily to read exact new layout slots
+                            for (int idx = 0; idx < itemCount; idx++)
+                            {
+                                FrameworkElement fe = _appsPanel.Children[idx] as FrameworkElement;
+                                if (fe == null) continue;
+                                TranslateTransform ntt = fe.Tag as TranslateTransform;
+                                if (ntt != null)
+                                {
+                                    ntt.BeginAnimation(TranslateTransform.XProperty, null);
+                                    ntt.BeginAnimation(TranslateTransform.YProperty, null);
+                                    ntt.X = 0; ntt.Y = 0;
+                                }
+                            }
+                            _appsPanel.UpdateLayout();
+
+                            // Keep dragged card glued under cursor without jump
+                            WpfPoint newDragSlot = card.TranslatePoint(new WpfPoint(0, 0), _appsPanel);
+                            dragAnchorPanel = new WpfPoint(dragAnchorPanel.X + (newDragSlot.X - oldDragSlotX), dragAnchorPanel.Y + (newDragSlot.Y - oldDragSlotY));
+                            itemShift.X = curPanel.X - dragAnchorPanel.X;
+                            itemShift.Y = curPanel.Y - dragAnchorPanel.Y;
+
+                            // FLIP step 2: animate every shifted neighbor smoothly at 120fps
+                            CubicEase slideEase = new CubicEase { EasingMode = EasingMode.EaseOut };
+                            for (int idx = 0; idx < itemCount; idx++)
+                            {
+                                FrameworkElement fe = _appsPanel.Children[idx] as FrameworkElement;
+                                if (fe == null || fe == card) continue;
+                                WpfPoint ov;
+                                if (!oldVis.TryGetValue(fe, out ov)) continue;
+                                WpfPoint nv = fe.TranslatePoint(new WpfPoint(0, 0), _appsPanel);
+                                double dx = ov.X - nv.X;
+                                double dy = ov.Y - nv.Y;
+                                TranslateTransform ntt = fe.Tag as TranslateTransform;
+                                if (ntt != null && (Math.Abs(dx) > 0.5 || Math.Abs(dy) > 0.5))
+                                {
+                                    DoubleAnimation sx = new DoubleAnimation(dx, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = slideEase };
+                                    DoubleAnimation sy = new DoubleAnimation(dy, 0.0, TimeSpan.FromMilliseconds(180)) { EasingFunction = slideEase };
+                                    Timeline.SetDesiredFrameRate(sx, 120); Timeline.SetDesiredFrameRate(sy, 120);
+                                    ntt.BeginAnimation(TranslateTransform.XProperty, sx);
+                                    ntt.BeginAnimation(TranslateTransform.YProperty, sy);
+                                }
+                            }
+                        }
+                        return;
+                    }
+
+                    if (!itemMouseDown || itemDragged) return;
+                    WpfPoint cur = e.GetPosition(this);
+                    if (Math.Sqrt(Math.Pow(cur.X - itemDownPt.X, 2) + Math.Pow(cur.Y - itemDownPt.Y, 2)) > 8.0)
+                    {
+                        if (CurrentFolder != null && (CurrentFolder.SortMode ?? "manual") == "manual")
+                        {
+                            itemReordering = true;
+                            itemMouseDown = false;
+                            delBtn.Visibility = Visibility.Collapsed;
+                            Panel.SetZIndex(card, 999);
+                            card.Opacity = 0.92;
+                            DoubleAnimation up = new DoubleAnimation(1.08, TimeSpan.FromMilliseconds(110)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                            Timeline.SetDesiredFrameRate(up, 120);
+                            itemScale.BeginAnimation(ScaleTransform.ScaleXProperty, up);
+                            itemScale.BeginAnimation(ScaleTransform.ScaleYProperty, up);
+                            card.CaptureMouse();
+                            return;
+                        }
+
+                        itemDragged = true; itemMouseDown = false;
+                        if (!captured.IsUrl && (File.Exists(captured.Target) || Directory.Exists(captured.Target)))
+                        {
+                            if (captured.StoredInVault)
+                            {
+                                // Move-only drag out so Explorer never clones!
+                                WpfDataObject data = new WpfDataObject(WpfDataFormats.FileDrop, new string[] { captured.Target });
+                                DragDrop.DoDragDrop(card, data, WpfDragDropEffects.Move);
+                                if (!IsCursorInsideWindow(this, 0)) RemoveEntry(captured, true);
+                            }
+                            else
+                            {
+                                // Item already lives at its external path; dragging out simply removes it from folder without cloning
+                                if (!IsCursorInsideWindow(this, 0)) RemoveEntry(captured, true);
+                            }
+                        }
+                    }
+                };
+                card.MouseLeftButtonUp += delegate
+                {
+                    if (itemReordering) { finishReorder(); return; }
+                    itemMouseDown = false;
+                    itemDragged = false;
+                };
+                card.LostMouseCapture += delegate
+                {
+                    if (itemReordering) finishReorder();
+                };
+
+                card.MouseEnter += delegate
+                {
+                    if (itemReordering) return;
+                    bg.Background = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.13 : 0.12);
+                    iconBox.BorderBrush = StyleUtil.MakeBrush(accentHex, 0.90);
+                    delBtn.Visibility = Visibility.Visible;
+                    if (gs.IconHoverZoom)
+                    {
+                        DoubleAnimation z = new DoubleAnimation(1.08, TimeSpan.FromMilliseconds(130)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                        Timeline.SetDesiredFrameRate(z, 120);
+                        itemScale.BeginAnimation(ScaleTransform.ScaleXProperty, z); itemScale.BeginAnimation(ScaleTransform.ScaleYProperty, z);
+                    }
+                };
+                card.MouseLeave += delegate
+                {
+                    if (itemReordering) return;
+                    itemMouseDown = false;
+                    bg.Background = WpfBrushes.Transparent;
+                    iconBox.BorderBrush = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.18 : 0.14);
+                    delBtn.Visibility = Visibility.Collapsed;
+                    if (gs.IconHoverZoom)
+                    {
+                        DoubleAnimation z = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                        Timeline.SetDesiredFrameRate(z, 120);
+                        itemScale.BeginAnimation(ScaleTransform.ScaleXProperty, z); itemScale.BeginAnimation(ScaleTransform.ScaleYProperty, z);
+                    }
+                };
+                card.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; ShowItemMenu(captured); };
+
+                _appsPanel.Children.Add(card);
+            }
+
+            Border addCard = new Border { Width = cardW, Margin = new Thickness(4), Padding = new Thickness(4, 8, 4, 6), CornerRadius = new CornerRadius(12), Background = WpfBrushes.Transparent, Cursor = WpfCursors.Hand };
+            StackPanel addSp = new StackPanel { Orientation = WpfOrientation.Vertical };
+            bool isLightAdd = StyleUtil.IsLightColor(popupHex);
+            string addTint = isLightAdd ? "#0F172A" : "#FFFFFF";
+            addSp.Children.Add(new Border
+            {
+                Width = iconSize + 12, Height = iconSize + 12, CornerRadius = new CornerRadius(13),
+                Background = StyleUtil.MakeBrush(addTint, isLightAdd ? 0.07 : 0.05), BorderBrush = StyleUtil.MakeBrush(addTint, isLightAdd ? 0.28 : 0.25),
+                BorderThickness = new Thickness(1), HorizontalAlignment = WpfHorizontalAlignment.Center,
+                Child = new TextBlock { Text = "+", FontSize = 22, Foreground = StyleUtil.MakeBrush(textHex, 0.78), HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center }
+            });
+            addSp.Children.Add(new TextBlock { Text = "Добавить", Foreground = StyleUtil.MakeBrush(textHex, 0.8), FontSize = 11, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 5, 0, 0) });
+            addCard.Child = addSp;
+            addCard.MouseEnter += delegate { addCard.Background = StyleUtil.MakeBrush("#FFFFFF", 0.1); };
+            addCard.MouseLeave += delegate { addCard.Background = WpfBrushes.Transparent; };
+            addCard.MouseLeftButtonUp += delegate { _showAddBar = !_showAddBar; _addBar.Visibility = _showAddBar ? Visibility.Visible : Visibility.Collapsed; };
+            _appsPanel.Children.Add(addCard);
+        }
+
+        private void RemoveEntry(AppEntry entry)
+        {
+            RemoveEntry(entry, false);
+        }
+
+        private void RemoveEntry(AppEntry entry, bool fromManualDrag)
+        {
+            if (CurrentFolder == null) return;
+            Dictionary<string, System.Drawing.Point> beforeSnap = (!fromManualDrag && entry.StoredInVault) ? Win32Native.SnapshotDesktopRawPositions() : null;
+            Dictionary<string, System.Drawing.Point> prefPos = new Dictionary<string, System.Drawing.Point>(StringComparer.OrdinalIgnoreCase);
+            if (!fromManualDrag && entry.HasOrigDesktopPos)
+            {
+                System.Drawing.Point p = new System.Drawing.Point(entry.OrigDesktopX, entry.OrigDesktopY);
+                if (!string.IsNullOrEmpty(entry.Name)) prefPos[entry.Name] = p;
+                string fn = IOPath.GetFileName((entry.Target ?? "").TrimEnd('\\'));
+                if (!string.IsNullOrEmpty(fn)) prefPos[fn] = p;
+            }
+            DesktopVault.RestoreEntryToDesktop(entry);
+            CurrentFolder.Items.Remove(entry);
+            if (!fromManualDrag && beforeSnap != null && beforeSnap.Count > 0)
+            {
+                ThreadPool.QueueUserWorkItem(delegate { Win32Native.PreserveAndRestoreDesktopIcons(beforeSnap, prefPos, 1); });
+            }
+            AppController.Instance.SaveConfig();
+            AppController.Instance.RefreshTileById(CurrentFolder.Id);
+            AppController.Instance.TriggerTileJelly(CurrentFolder.Id);
+            if (IsOpen) RefreshCurrentView();
+        }
+
+        private long GetEntrySizeBytes(AppEntry e)
+        {
+            if (e.IsUrl || string.IsNullOrWhiteSpace(e.Target)) return 0;
+            try
+            {
+                if (File.Exists(e.Target)) return new FileInfo(e.Target).Length;
+                if (Directory.Exists(e.Target))
+                {
+                    long total = 0;
+                    foreach (string f in Directory.GetFiles(e.Target, "*", SearchOption.TopDirectoryOnly))
+                    {
+                        try { total += new FileInfo(f).Length; } catch { }
+                    }
+                    return total;
+                }
+            }
+            catch { }
+            return 0;
+        }
+
+        private DateTime GetEntryDate(AppEntry e)
+        {
+            if (e.IsUrl || string.IsNullOrWhiteSpace(e.Target)) return DateTime.MinValue;
+            try
+            {
+                if (File.Exists(e.Target)) return File.GetLastWriteTime(e.Target);
+                if (Directory.Exists(e.Target)) return Directory.GetLastWriteTime(e.Target);
+            }
+            catch { }
+            return DateTime.MinValue;
+        }
+
+        private void SortCurrentFolder(string mode)
+        {
+            if (CurrentFolder == null || CurrentFolder.Items == null) return;
+            CurrentFolder.SortMode = mode;
+            if (mode == "az") CurrentFolder.Items.Sort(delegate(AppEntry a, AppEntry b) { return string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase); });
+            else if (mode == "za") CurrentFolder.Items.Sort(delegate(AppEntry a, AppEntry b) { return string.Compare(b.Name, a.Name, StringComparison.CurrentCultureIgnoreCase); });
+            else if (mode == "date") CurrentFolder.Items.Sort(delegate(AppEntry a, AppEntry b) { return GetEntryDate(b).CompareTo(GetEntryDate(a)); });
+            else if (mode == "size") CurrentFolder.Items.Sort(delegate(AppEntry a, AppEntry b) { return GetEntrySizeBytes(b).CompareTo(GetEntrySizeBytes(a)); });
+
+            AppController.Instance.SaveConfig();
+            AppController.Instance.RefreshTileById(CurrentFolder.Id);
+            RefreshCurrentView();
+        }
+
+        private StackPanel MakeSortMenuHeader(UIElement icon, string text, bool active)
+        {
+            StackPanel sp = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
+            sp.Children.Add(icon);
+            sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = WpfVerticalAlignment.Center });
+            if (active)
+            {
+                sp.Children.Add(new TextBlock
+                {
+                    Text = "  ✓", FontWeight = FontWeights.Bold, Foreground = StyleUtil.MakeBrush("#60A5FA", 1.0),
+                    VerticalAlignment = WpfVerticalAlignment.Center
+                });
+            }
+            return sp;
+        }
+
+        private Border MakeTextBadgeIcon(string letters, string bgHex)
+        {
+            return new Border
+            {
+                Width = 26, Height = 15, CornerRadius = new CornerRadius(4),
+                Background = StyleUtil.MakeBrush(bgHex, 0.28),
+                BorderBrush = StyleUtil.MakeBrush(bgHex, 0.75),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 7, 0),
+                VerticalAlignment = WpfVerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = letters, FontSize = 8.5, FontWeight = FontWeights.Bold,
+                    Foreground = WpfBrushes.White,
+                    HorizontalAlignment = WpfHorizontalAlignment.Center,
+                    VerticalAlignment = WpfVerticalAlignment.Center
+                }
+            };
+        }
+
+        private void ShowSortMenu()
+        {
+            string curMode = (CurrentFolder != null && !string.IsNullOrEmpty(CurrentFolder.SortMode)) ? CurrentFolder.SortMode : "manual";
+            ContextMenu cm = new ContextMenu();
+
+            MenuItem mAz = new MenuItem { Header = MakeSortMenuHeader(MakeTextBadgeIcon("ABC", "#3B82F6"), "По алфавиту (А → Я)", curMode == "az") };
+            mAz.Click += delegate { SortCurrentFolder("az"); };
+            cm.Items.Add(mAz);
+
+            MenuItem mZa = new MenuItem { Header = MakeSortMenuHeader(MakeTextBadgeIcon("ZYX", "#8B5CF6"), "По алфавиту (Я → А)", curMode == "za") };
+            mZa.Click += delegate { SortCurrentFolder("za"); };
+            cm.Items.Add(mZa);
+
+            TextBlock calIco = new TextBlock { Text = "📅", Width = 26, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 7, 0), VerticalAlignment = WpfVerticalAlignment.Center };
+            MenuItem mDate = new MenuItem { Header = MakeSortMenuHeader(calIco, "По дате (сначала новые)", curMode == "date") };
+            mDate.Click += delegate { SortCurrentFolder("date"); };
+            cm.Items.Add(mDate);
+
+            Canvas kbIcon = new Canvas { Width = 15, Height = 15, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center };
+            kbIcon.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 4.8,6.2 C 4.8,2.2 10.2,2.2 10.2,6.2"),
+                Stroke = StyleUtil.MakeBrush("#E2E8F0", 1.0),
+                StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+            });
+            kbIcon.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 4.2,6.0 C 2.0,7.2 1.6,10.2 2.9,12.5 C 3.6,13.8 4.6,14.4 5.8,14.4 L 9.2,14.4 C 10.4,14.4 11.4,13.8 12.1,12.5 C 13.4,10.2 13.0,7.2 10.8,6.0 Z"),
+                Fill = StyleUtil.MakeBrush("#E2E8F0", 1.0)
+            });
+            Border kbWrap = new Border { Width = 26, Margin = new Thickness(0, 0, 7, 0), Child = kbIcon };
+            MenuItem mSize = new MenuItem { Header = MakeSortMenuHeader(kbWrap, "По размеру (сначала большие)", curMode == "size") };
+            mSize.Click += delegate { SortCurrentFolder("size"); };
+            cm.Items.Add(mSize);
+
+            // 5th mode: Свободный порядок (4-way move arrows icon)
+            Canvas moveIcon = new Canvas { Width = 15, Height = 15, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center };
+            moveIcon.Children.Add(new System.Windows.Shapes.Path
+            {
+                Data = Geometry.Parse("M 7.5,1.5 L 7.5,13.5 M 1.5,7.5 L 13.5,7.5 M 5.2,3.8 L 7.5,1.5 L 9.8,3.8 M 5.2,11.2 L 7.5,13.5 L 9.8,11.2 M 3.8,5.2 L 1.5,7.5 L 3.8,9.8 M 11.2,5.2 L 13.5,7.5 L 11.2,9.8"),
+                Stroke = StyleUtil.MakeBrush("#E2E8F0", 1.0),
+                StrokeThickness = 1.5, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round
+            });
+            Border moveWrap = new Border { Width = 26, Margin = new Thickness(0, 0, 7, 0), Child = moveIcon };
+            MenuItem mManual = new MenuItem { Header = MakeSortMenuHeader(moveWrap, "Свободный порядок", curMode == "manual") };
+            mManual.Click += delegate { SortCurrentFolder("manual"); };
+            cm.Items.Add(mManual);
+
+            cm.IsOpen = true;
+        }
+
+        private void ShowItemMenu(AppEntry entry)
+        {
+            ContextMenu cm = new ContextMenu();
+
+            MenuItem mOpen = new MenuItem { Header = "▶  Открыть" };
+            mOpen.Click += delegate { LaunchEntry(entry); };
+            cm.Items.Add(mOpen);
+
+            if (!entry.IsUrl && (File.Exists(entry.Target) || Directory.Exists(entry.Target)))
+            {
+                MenuItem mCopy = new MenuItem { Header = "📋  Копировать файл (Ctrl+V)" };
+                mCopy.Click += delegate
+                {
+                    try
+                    {
+                        StringCollection sc = new StringCollection();
+                        sc.Add(entry.Target);
+                        System.Windows.Clipboard.SetFileDropList(sc);
+                    }
+                    catch { }
+                };
+                cm.Items.Add(mCopy);
+
+                MenuItem mReveal = new MenuItem { Header = "📂  Показать в Проводнике" };
+                mReveal.Click += delegate
+                {
+                    try { Process.Start("explorer.exe", "/select,\"" + entry.Target + "\""); } catch { }
+                };
+                cm.Items.Add(mReveal);
+            }
+
+            MenuItem mCopyPath = new MenuItem { Header = "🔗  Копировать путь" };
+            mCopyPath.Click += delegate
+            {
+                try { System.Windows.Clipboard.SetText(entry.Target ?? ""); } catch { }
+            };
+            cm.Items.Add(mCopyPath);
+
+            cm.Items.Add(new Separator());
+            MenuItem mDel = new MenuItem { Header = entry.StoredInVault ? "↩  Вернуть на рабочий стол" : "🗑  Убрать из папки" };
+            mDel.Click += delegate { RemoveEntry(entry); };
+            cm.Items.Add(mDel);
+            cm.IsOpen = true;
+        }
+
+        private void LaunchEntry(AppEntry entry)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(entry.Target) { UseShellExecute = true });
+                CloseSmoothly();
+            }
+            catch (Exception ex) { WpfMessageBox.Show("Не удалось открыть: " + ex.Message, "Super Folders", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        }
+
+        private void PickFiles()
+        {
+            if (CurrentFolder == null) return;
+            WinForms.OpenFileDialog dlg = new WinForms.OpenFileDialog { Title = "Выбрать файлы", Multiselect = true, Filter = "Приложения и ярлыки|*.exe;*.lnk;*.url;*.bat|Все файлы|*.*" };
+            if (dlg.ShowDialog() == WinForms.DialogResult.OK) AddFilePaths(dlg.FileNames);
+        }
+
+        private void PickDirectory()
+        {
+            if (CurrentFolder == null) return;
+            WinForms.FolderBrowserDialog dlg = new WinForms.FolderBrowserDialog { Description = "Выбери папку Windows" };
+            if (dlg.ShowDialog() == WinForms.DialogResult.OK && !string.IsNullOrWhiteSpace(dlg.SelectedPath)) AddFilePaths(new string[] { dlg.SelectedPath });
+        }
+
+        private void AddUrlFromInputs()
+        {
+            if (CurrentFolder == null) return;
+            string url = (_urlTargetBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(url) || url == "https://...") return;
+            if (!url.Contains("://")) url = "https://" + url;
+            string name = (_urlNameBox.Text ?? "").Trim();
+            if (string.IsNullOrEmpty(name) || name == "Название")
+            {
+                try { name = new Uri(url).Host.Replace("www.", ""); } catch { name = url; }
+            }
+            CurrentFolder.Items.Add(new AppEntry { Name = name, Target = url, IsUrl = true });
+            AppController.Instance.SaveConfig();
+            AppController.Instance.RefreshTileById(CurrentFolder.Id);
+            AppController.Instance.TriggerTileJelly(CurrentFolder.Id);
+            _urlNameBox.Text = "Название"; _urlTargetBox.Text = "https://...";
+            _urlPanel.Visibility = Visibility.Collapsed; _addBar.Visibility = Visibility.Collapsed; _showAddBar = false;
+            RefreshCurrentView();
+        }
+
+        private void AddFilePaths(string[] paths)
+        {
+            bool changed = false;
+            foreach (string p in paths)
+            {
+                if (string.IsNullOrWhiteSpace(p)) continue;
+                AppEntry entry = DesktopVault.IngestPath(CurrentFolder, p);
+                if (entry != null) { CurrentFolder.Items.Add(entry); changed = true; }
+            }
+            if (changed)
+            {
+                AppController.Instance.SaveConfig();
+                AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                AppController.Instance.TriggerTileJelly(CurrentFolder.Id);
+                RefreshCurrentView();
+            }
+        }
+    }
+
+    // ==================== 3) UNIFIED FLUENT STUDIO (3 CLEAN TABS + FOLDER SELECTOR + LIVE PREVIEW) ====================
+
+    public class SettingsWindow : Window
+    {
+        private readonly Dictionary<string, Border> _navBtns = new Dictionary<string, Border>();
+        private readonly Dictionary<string, UIElement> _pages = new Dictionary<string, UIElement>();
+        private readonly Grid _contentHost;
+
+        private Border _pvClosedTile;
+        private Border _pvClosedSheen;
+        private Grid _pvClosedGrid;
+        private TextBlock _pvClosedLabel;
+        private Border _pvOpenCard;
+        private Border _pvOpenSheen;
+        private TextBlock _pvOpenTitle;
+        private Grid _pvOpenGrid;
+
+        private readonly WrapPanel _folderSelectorPanel;
+        private readonly StackPanel _designBodyPanel;
+        private FolderData _targetFolder; // null = All Folders
+
+        public SettingsWindow(string focusFolderId)
+        {
+            Title = "Super Folders Studio";
+            Width = 980;
+            Height = 720;
+            MinWidth = 760;
+            MinHeight = 560;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.CanResize;
+            Background = StyleUtil.MakeBrush("#0B0F19", 1.0);
+            FontFamily = StyleUtil.AppFont;
+
+            WindowChrome chrome = new WindowChrome { CaptionHeight = 46, ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(14), GlassFrameThickness = new Thickness(0) };
+            WindowChrome.SetWindowChrome(this, chrome);
+
+            Border shell = new Border { Background = StyleUtil.MakeBrush("#0B0F19", 1.0), BorderBrush = StyleUtil.MakeBrush("#3B82F6", 0.35), BorderThickness = new Thickness(1) };
+            DockPanel root = new DockPanel();
+
+            Border titleBar = new Border { Height = 46, Padding = new Thickness(18, 0, 12, 0), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.08), Background = StyleUtil.MakeBrush("#0E1422", 1.0) };
+            DockPanel.SetDock(titleBar, Dock.Top);
+
+            DockPanel titleDock = new DockPanel();
+            StackPanel winBtns = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
+            DockPanel.SetDock(winBtns, Dock.Right);
+            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.MinSvg, "Свернуть", 28, "#334155", delegate { WindowState = WindowState.Minimized; }));
+            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.MaxSvg, "На весь экран / Обычный", 28, "#334155", delegate { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; }));
+            winBtns.Children.Add(StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, "Закрыть", 28, "#EF4444", delegate { Close(); }));
+            titleDock.Children.Add(winBtns);
+
+            StackPanel brand = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
+            brand.Children.Add(new Border
+            {
+                Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 10, 0),
+                Background = new System.Windows.Media.LinearGradientBrush(StyleUtil.ParseColor("#60A5FA", 1.0), StyleUtil.ParseColor("#A855F7", 1.0), 45)
+            });
+            brand.Children.Add(new TextBlock { Text = "Super Folders Studio", FontSize = 14.5, FontWeight = FontWeights.SemiBold, Foreground = WpfBrushes.White });
+            titleDock.Children.Add(brand);
+            titleBar.Child = titleDock;
+            root.Children.Add(titleBar);
+
+            DockPanel body = new DockPanel();
+
+            Border sidebar = new Border { Width = 224, Padding = new Thickness(12, 16, 12, 14), Background = StyleUtil.MakeBrush("#0E1422", 1.0), BorderThickness = new Thickness(0, 0, 1, 0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.06) };
+            DockPanel.SetDock(sidebar, Dock.Left);
+
+            DockPanel sideDock = new DockPanel();
+            StackPanel sideBottom = new StackPanel();
+            DockPanel.SetDock(sideBottom, Dock.Bottom);
+            sideBottom.Children.Add(StyleUtil.MakePillButton("Создать новую папку", "#3B82F6", "#2563EB", delegate
+            {
+                FolderData f = AppController.Instance.AddNewFolder(null, 80, 80);
+                SelectTargetFolder(f.Id);
+            }));
+            sideBottom.Children.Add(StyleUtil.MakePillButton("✨ Импорт папок со стола", "#1E293B", "#334155", delegate { AppController.Instance.OpenConvertFoldersDialog(); }));
+            sideBottom.Children.Add(StyleUtil.MakePillButton("📂 Папка программы", "#1A2338", "#273552", delegate { Process.Start(new ProcessStartInfo(AppController.Instance.BaseDir) { UseShellExecute = true }); }));
+            sideDock.Children.Add(sideBottom);
+
+            // Clean 3-tab navigation (no redundant "Мои папки" tab!)
+            StackPanel navStack = new StackPanel();
+            navStack.Children.Add(MakeNavButton("design", "🎨  Темы и цвета"));
+            navStack.Children.Add(MakeNavButton("effects", "✨  Стекло и эффекты"));
+            navStack.Children.Add(MakeNavButton("system", "⚡  Поведение и сетка"));
+            sideDock.Children.Add(navStack);
+
+            sidebar.Child = sideDock;
+            body.Children.Add(sidebar);
+
+            DockPanel rightCol = new DockPanel { Margin = new Thickness(20, 14, 20, 14) };
+            UIElement previewStage = BuildLivePreviewStage();
+            DockPanel.SetDock(previewStage, Dock.Top);
+            rightCol.Children.Add(previewStage);
+
+            _contentHost = new Grid { Margin = new Thickness(0, 12, 0, 0) };
+            _folderSelectorPanel = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) };
+            _designBodyPanel = new StackPanel();
+
+            _pages["design"] = BuildDesignPage();
+            _pages["effects"] = BuildEffectsPage();
+            _pages["system"] = BuildSystemPage();
+
+            foreach (UIElement p in _pages.Values) { p.Visibility = Visibility.Collapsed; _contentHost.Children.Add(p); }
+
+            rightCol.Children.Add(_contentHost);
+            body.Children.Add(rightCol);
+            root.Children.Add(body);
+            shell.Child = root;
+            Content = shell;
+
+            if (!string.IsNullOrEmpty(focusFolderId))
+            {
+                _targetFolder = AppController.Instance.Config.Folders.FirstOrDefault(f => f.Id == focusFolderId);
+            }
+            RefreshFolderSelector();
+            SwitchTab("design");
+            UpdateLivePreview();
+        }
+
+        private UIElement BuildLivePreviewStage()
+        {
+            System.Windows.Media.LinearGradientBrush wpBg = new System.Windows.Media.LinearGradientBrush { StartPoint = new WpfPoint(0, 0), EndPoint = new WpfPoint(1, 1) };
+            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#0F172A", 1.0), 0.0));
+            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#1E1B4B", 1.0), 0.5));
+            wpBg.GradientStops.Add(new GradientStop(StyleUtil.ParseColor("#0C4A6E", 1.0), 1.0));
+
+            Border stage = new Border { CornerRadius = new CornerRadius(14), Background = wpBg, BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.10), BorderThickness = new Thickness(1), Padding = new Thickness(16, 12, 16, 12), Height = 160 };
+
+            Grid g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.6, GridUnitType.Star) });
+
+            // Left: Closed Folder Preview
+            StackPanel closedBox = new StackPanel { HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center };
+            _pvClosedTile = new Border { Width = 64, Height = 64 };
+            Grid clLayers = new Grid();
+            _pvClosedSheen = new Border { IsHitTestVisible = false };
+            _pvClosedGrid = new Grid { Margin = new Thickness(4) };
+            clLayers.Children.Add(_pvClosedSheen);
+            clLayers.Children.Add(_pvClosedGrid);
+            _pvClosedTile.Child = clLayers;
+            _pvClosedLabel = new TextBlock { Text = "Закрытая", FontSize = 11, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 4, 0, 0) };
+            closedBox.Children.Add(_pvClosedTile);
+            closedBox.Children.Add(_pvClosedLabel);
+            Grid.SetColumn(closedBox, 0);
+            g.Children.Add(closedBox);
+
+            // Right: Open Folder Preview (dynamically reflects exact OpenCols x OpenRows!)
+            _pvOpenCard = new Border { Width = 260, Height = 132, VerticalAlignment = WpfVerticalAlignment.Center, HorizontalAlignment = WpfHorizontalAlignment.Center };
+            Grid opLayers = new Grid();
+            _pvOpenSheen = new Border { IsHitTestVisible = false };
+            opLayers.Children.Add(_pvOpenSheen);
+
+            DockPanel opDock = new DockPanel();
+            Border opHead = new Border { Padding = new Thickness(10, 5, 8, 5), BorderThickness = new Thickness(0, 0, 0, 1), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.10) };
+            DockPanel.SetDock(opHead, Dock.Top);
+            _pvOpenTitle = new TextBlock { Text = "Открытая", FontSize = 11, FontWeight = FontWeights.SemiBold };
+            opHead.Child = _pvOpenTitle;
+            opDock.Children.Add(opHead);
+
+            _pvOpenGrid = new Grid { Margin = new Thickness(8, 6, 8, 6) };
+            opDock.Children.Add(_pvOpenGrid);
+            opLayers.Children.Add(opDock);
+            _pvOpenCard.Child = opLayers;
+            Grid.SetColumn(_pvOpenCard, 1);
+            g.Children.Add(_pvOpenCard);
+
+            stage.Child = g;
+            return stage;
+        }
+
+        public void UpdateLivePreview()
+        {
+            if (_pvClosedTile == null || _pvOpenCard == null) return;
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            FolderData f = _targetFolder;
+
+            string bgHex = (f != null && !string.IsNullOrWhiteSpace(f.CustomBgHex)) ? f.CustomBgHex : gs.BgHex;
+            string popHex = (f != null && !string.IsNullOrWhiteSpace(f.CustomBgHex)) ? f.CustomBgHex : gs.PopupBgHex;
+            string accentHex = (f != null && !string.IsNullOrWhiteSpace(f.CustomAccentHex)) ? f.CustomAccentHex : gs.AccentHex;
+            string textHex = (f != null && !string.IsNullOrWhiteSpace(f.CustomTextHex)) ? f.CustomTextHex : gs.TextHex;
+            int bgTrans = (f != null && f.CustomBgTransparencyPct >= 0) ? f.CustomBgTransparencyPct : gs.BgTransparencyPct;
+            int popTrans = (f != null && f.CustomPopupTransparencyPct >= 0) ? f.CustomPopupTransparencyPct : gs.PopupTransparencyPct;
+            int rawRad = (f != null && f.CustomCornerRadius >= 0) ? f.CustomCornerRadius : gs.CornerRadius;
+
+            int cCols = (f != null && f.CustomClosedCols > 0) ? f.CustomClosedCols : gs.ClosedCols;
+            int cRows = (f != null && f.CustomClosedRows > 0) ? f.CustomClosedRows : gs.ClosedRows;
+            int cCell = (f != null && f.CustomClosedCellPx > 0) ? f.CustomClosedCellPx : gs.ClosedCellPx;
+            int rawW = StyleUtil.ComputeClosedWidth(cCols, cCell);
+            int rawH = StyleUtil.ComputeClosedHeight(cRows, cCell);
+
+            double cScale = Math.Min(1.0, Math.Min(136.0 / rawW, 102.0 / rawH));
+            int pvW = Math.Max(42, (int)Math.Round(rawW * cScale));
+            int pvH = Math.Max(42, (int)Math.Round(rawH * cScale));
+            double rad = Math.Min(rawRad, Math.Min(pvW, pvH) / 2.0);
+
+            _pvClosedTile.Width = pvW; _pvClosedTile.Height = pvH;
+            _pvClosedTile.CornerRadius = new CornerRadius(rad);
+            _pvClosedTile.Background = StyleUtil.MakeBrush(bgHex, StyleUtil.TransparencyToAlpha(bgTrans));
+            _pvClosedTile.BorderThickness = new Thickness(1.2);
+            _pvClosedTile.BorderBrush = gs.LiquidGlassEnabled ? (System.Windows.Media.Brush)StyleUtil.MakeLiquidRimBrush(accentHex, Math.Max(0.35, gs.LiquidSheenPct / 100.0)) : StyleUtil.MakeBrush(accentHex, 0.4);
+            _pvClosedSheen.CornerRadius = new CornerRadius(Math.Max(0, rad - 1));
+            _pvClosedSheen.Background = StyleUtil.MakeLiquidSheenBrush(gs.LiquidSheenPct / 100.0, StyleUtil.IsLightColor(bgHex));
+            _pvClosedSheen.Visibility = gs.LiquidGlassEnabled ? Visibility.Visible : Visibility.Collapsed;
+
+            FolderTileWindow.BuildExactMiniGrid(_pvClosedGrid, null, cCols, cRows, textHex, Math.Max(16, (int)(cCell * cScale)), true, StyleUtil.IsLightColor(bgHex));
+
+            _pvClosedLabel.Text = f != null ? f.Name : "Закрытая";
+            _pvClosedLabel.Foreground = StyleUtil.MakeBrush(textHex, 1.0);
+            _pvClosedLabel.Visibility = gs.ShowLabel ? Visibility.Visible : Visibility.Collapsed;
+            _pvClosedLabel.Background = gs.LabelBackdrop ? StyleUtil.MakeBrush("#000000", 0.4) : WpfBrushes.Transparent;
+            _pvClosedLabel.Padding = gs.LabelBackdrop ? new Thickness(5, 1, 5, 1) : new Thickness(0);
+
+            // Open preview dynamically shows exact OpenCols x OpenRows!
+            int oCols = (f != null && f.CustomOpenCols > 0) ? f.CustomOpenCols : gs.OpenCols;
+            int oRows = (f != null && f.CustomOpenRows > 0) ? f.CustomOpenRows : gs.OpenRows;
+            double realPopW = StyleUtil.ComputeOpenWidth(oCols, gs.IconSize);
+            double realPopH = StyleUtil.ComputeOpenHeight(oRows, gs.IconSize);
+            double oScale = Math.Min(0.34, Math.Min(330.0 / realPopW, 134.0 / realPopH));
+            _pvOpenCard.Width = Math.Max(68, Math.Round(realPopW * oScale));
+            _pvOpenCard.Height = Math.Max(56, Math.Round(realPopH * oScale));
+
+            double popRad = Math.Max(0, Math.Min(rawRad + 2, 20));
+            _pvOpenCard.CornerRadius = new CornerRadius(popRad);
+            _pvOpenCard.Background = StyleUtil.MakeBrush(popHex, StyleUtil.TransparencyToAlpha(popTrans));
+            _pvOpenCard.BorderThickness = new Thickness(1.2);
+            _pvOpenCard.BorderBrush = gs.LiquidGlassEnabled ? (System.Windows.Media.Brush)StyleUtil.MakeLiquidRimBrush(accentHex, Math.Max(0.4, gs.LiquidSheenPct / 100.0)) : StyleUtil.MakeBrush(accentHex, 0.45);
+            _pvOpenSheen.CornerRadius = new CornerRadius(Math.Max(0, popRad - 1));
+            _pvOpenSheen.Background = StyleUtil.MakeLiquidSheenBrush(gs.LiquidSheenPct / 100.0, StyleUtil.IsLightColor(popHex));
+            _pvOpenSheen.Visibility = gs.LiquidGlassEnabled ? Visibility.Visible : Visibility.Collapsed;
+            _pvOpenTitle.Text = string.Format("{0} ({1}×{2})", f != null ? f.Name : "Открытая", oCols, oRows);
+            _pvOpenTitle.Foreground = StyleUtil.MakeBrush(textHex, 1.0);
+
+            _pvOpenGrid.Children.Clear();
+            _pvOpenGrid.RowDefinitions.Clear();
+            _pvOpenGrid.ColumnDefinitions.Clear();
+            for (int r = 0; r < oRows; r++) _pvOpenGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            for (int c = 0; c < oCols; c++) _pvOpenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            string[] cols = new string[] { "#60A5FA", "#A855F7", "#22C55E", "#FACC15", "#FB923C", "#EC4899", "#38BDF8" };
+            double maxFit = Math.Min((_pvOpenCard.Width - 18.0) / oCols - 4.0, (_pvOpenCard.Height - 32.0) / oRows - 4.0);
+            double cellSide = Math.Max(8.0, Math.Min(maxFit, gs.IconSize * oScale * 1.15));
+            for (int i = 0; i < oCols * oRows; i++)
+            {
+                Border ic = new Border
+                {
+                    Width = cellSide, Height = cellSide,
+                    HorizontalAlignment = WpfHorizontalAlignment.Center,
+                    VerticalAlignment = WpfVerticalAlignment.Center,
+                    Margin = new Thickness(2),
+                    CornerRadius = new CornerRadius(Math.Max(3, cellSide * 0.25)),
+                    Background = StyleUtil.MakeBrush(cols[i % cols.Length], 0.82)
+                };
+                Grid.SetRow(ic, i / oCols); Grid.SetColumn(ic, i % oCols);
+                _pvOpenGrid.Children.Add(ic);
+            }
+        }
+
+        private Border MakeNavButton(string key, string label)
+        {
+            Border b = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 6), Cursor = WpfCursors.Hand, Background = WpfBrushes.Transparent };
+            b.Child = new TextBlock { Text = label, FontSize = 13, FontWeight = FontWeights.Medium, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0) };
+            b.MouseLeftButtonUp += delegate { SwitchTab(key); };
+            _navBtns[key] = b;
+            return b;
+        }
+
+        private ScrollViewer _designScroll;
+
+        private void SwitchTab(string key)
+        {
+            if (key == "effects" || key == "system")
+            {
+                UIElement oldPage;
+                if (_pages.TryGetValue(key, out oldPage) && oldPage != null) _contentHost.Children.Remove(oldPage);
+                UIElement fresh = key == "effects" ? BuildEffectsPage() : BuildSystemPage();
+                _pages[key] = fresh;
+                _contentHost.Children.Add(fresh);
+            }
+            else if (key == "design")
+            {
+                RebuildDesignControls();
+            }
+
+            foreach (KeyValuePair<string, Border> kv in _navBtns)
+            {
+                bool active = kv.Key == key;
+                kv.Value.Background = active ? StyleUtil.MakeBrush("#3B82F6", 0.22) : WpfBrushes.Transparent;
+                kv.Value.BorderBrush = active ? StyleUtil.MakeBrush("#60A5FA", 0.5) : WpfBrushes.Transparent;
+                kv.Value.BorderThickness = new Thickness(1);
+                TextBlock tb = kv.Value.Child as TextBlock;
+                if (tb != null) tb.Foreground = active ? WpfBrushes.White : StyleUtil.MakeBrush("#94A3B8", 1.0);
+            }
+            foreach (KeyValuePair<string, UIElement> kv in _pages) kv.Value.Visibility = kv.Key == key ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        public void SelectTargetFolder(string folderId)
+        {
+            _targetFolder = string.IsNullOrEmpty(folderId) ? null : AppController.Instance.Config.Folders.FirstOrDefault(f => f.Id == folderId);
+            SwitchTab("design");
+            RefreshFolderSelector();
+        }
+
+        public void HandleFolderDeleted(string deletedId)
+        {
+            if (_targetFolder != null && _targetFolder.Id == deletedId) _targetFolder = null;
+            RefreshFolderSelector();
+        }
+
+        public void RefreshFolderSelector()
+        {
+            _folderSelectorPanel.Children.Clear();
+
+            // Pill 1: All Folders
+            _folderSelectorPanel.Children.Add(MakeSelectorPill("🌐 Все папки", _targetFolder == null, delegate
+            {
+                _targetFolder = null;
+                RefreshFolderSelector();
+            }));
+
+            foreach (FolderData f in AppController.Instance.Config.Folders)
+            {
+                FolderData captured = f;
+                bool isSel = _targetFolder != null && _targetFolder.Id == captured.Id;
+                _folderSelectorPanel.Children.Add(MakeSelectorPill(string.Format("📁 {0}", captured.Name), isSel, delegate
+                {
+                    _targetFolder = captured;
+                    RefreshFolderSelector();
+                }));
+            }
+
+            RebuildDesignControls();
+            UpdateLivePreview();
+        }
+
+        private Border MakeSelectorPill(string text, bool active, Action onClick)
+        {
+            Border b = new Border
+            {
+                CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 6, 6), Cursor = WpfCursors.Hand,
+                Background = active ? StyleUtil.MakeBrush("#3B82F6", 1.0) : StyleUtil.MakeBrush("#141B2D", 1.0),
+                BorderBrush = active ? StyleUtil.MakeBrush("#93C5FD", 0.7) : StyleUtil.MakeBrush("#FFFFFF", 0.10), BorderThickness = new Thickness(1)
+            };
+            b.Child = new TextBlock { Text = text, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = active ? WpfBrushes.White : StyleUtil.MakeBrush("#CBD5E1", 1.0) };
+            b.MouseLeftButtonUp += delegate { onClick(); };
+            return b;
+        }
+
+        private UIElement BuildDesignPage()
+        {
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            _designScroll = sv;
+            StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 10, 16) };
+            sp.Children.Add(MakeSectionHeader("Что настраиваем? (выбери «Все папки» или конкретную папку)"));
+            sp.Children.Add(_folderSelectorPanel);
+            sp.Children.Add(_designBodyPanel);
+            sv.Content = sp;
+            return sv;
+        }
+
+        private void RebuildDesignControls()
+        {
+            _designBodyPanel.Children.Clear();
+            _colorRowRefreshers.Clear();
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            FolderData f = _targetFolder;
+
+            // If a specific folder is selected: show inline rename + reset + delete bar!
+            if (f != null)
+            {
+                Border bar = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#3B82F6", 0.3), BorderThickness = new Thickness(1), Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 10) };
+                DockPanel dp = new DockPanel();
+                StackPanel btns = new StackPanel { Orientation = WpfOrientation.Horizontal };
+                DockPanel.SetDock(btns, Dock.Right);
+                Border btnReset = StyleUtil.MakePillButton("↺ Сброс", "#1E293B", "#334155", delegate
+                {
+                    f.CustomClosedCols = 0; f.CustomClosedRows = 0; f.CustomClosedCellPx = 0; f.CustomOpenCols = 0; f.CustomOpenRows = 0;
+                    f.CustomCornerRadius = -1; f.CustomBgHex = ""; f.CustomAccentHex = ""; f.CustomTextHex = ""; f.CustomThemeId = ""; f.CustomBgTransparencyPct = -1; f.CustomPopupTransparencyPct = -1;
+                    AppController.Instance.SaveConfig(); AppController.Instance.RefreshTileById(f.Id); RebuildDesignControls();
+                });
+                btnReset.Margin = new Thickness(8, 0, 6, 0); btnReset.Padding = new Thickness(10, 6, 10, 6);
+                Border btnDel = StyleUtil.MakePillButton("🗑 Удалить", "#991B1B", "#DC2626", delegate { AppController.Instance.RequestDeleteFolder(f.Id); });
+                btnDel.Margin = new Thickness(0); btnDel.Padding = new Thickness(10, 6, 10, 6);
+                btns.Children.Add(btnReset); btns.Children.Add(btnDel);
+                dp.Children.Add(btns);
+
+                Border nameWrap = new Border { CornerRadius = new CornerRadius(8), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.14), BorderThickness = new Thickness(1), Padding = new Thickness(8, 4, 8, 4) };
+                TextBox nameBox = new TextBox { Text = f.Name, Background = WpfBrushes.Transparent, Foreground = WpfBrushes.White, BorderThickness = new Thickness(0), FontSize = 13.5, CaretBrush = WpfBrushes.White };
+                nameBox.TextChanged += delegate
+                {
+                    string t = (nameBox.Text ?? "").Trim();
+                    if (!string.IsNullOrEmpty(t) && t != f.Name) { string oldN = f.Name; f.Name = t; DesktopVault.RenameFolderStorage(f, oldN, t); AppController.Instance.SaveConfig(); AppController.Instance.RefreshTileById(f.Id); }
+                };
+                nameWrap.Child = nameBox;
+                dp.Children.Add(nameWrap);
+                bar.Child = dp;
+                _designBodyPanel.Children.Add(bar);
+            }
+
+            // Current colors (resolved before theme grid so active theme highlight is exact)
+            string curBg = (f != null && !string.IsNullOrWhiteSpace(f.CustomBgHex)) ? f.CustomBgHex : gs.BgHex;
+            string curAc = (f != null && !string.IsNullOrWhiteSpace(f.CustomAccentHex)) ? f.CustomAccentHex : gs.AccentHex;
+            string curTx = (f != null && !string.IsNullOrWhiteSpace(f.CustomTextHex)) ? f.CustomTextHex : gs.TextHex;
+
+            // Theme presets (NEVER change corner radius or size!)
+            _designBodyPanel.Children.Add(MakeSectionHeader("Готовые темы (меняют только цвета, не трогают форму)"));
+            UniformGrid themeGrid = new UniformGrid { Columns = 2, Margin = new Thickness(0, 0, 0, 10) };
+            List<Action> themeCardRefreshers = new List<Action>();
+
+            foreach (ThemePreset preset in StyleUtil.Themes)
+            {
+                ThemePreset p = preset;
+                Border card = new Border
+                {
+                    Margin = new Thickness(0, 0, 8, 8), Padding = new Thickness(11, 9, 11, 9),
+                    CornerRadius = new CornerRadius(12), Cursor = WpfCursors.Hand
+                };
+                DockPanel dp = new DockPanel();
+                Border orb = new Border { Width = 26, Height = 26, CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 10, 0), Background = StyleUtil.MakeBrush(p.BgHex, 1.0), BorderBrush = StyleUtil.MakeBrush(p.AccentHex, 0.9), BorderThickness = new Thickness(2) };
+                DockPanel.SetDock(orb, Dock.Left); dp.Children.Add(orb);
+                StackPanel txt = new StackPanel { VerticalAlignment = WpfVerticalAlignment.Center };
+                txt.Children.Add(new TextBlock { Text = p.Name, FontWeight = FontWeights.SemiBold, FontSize = 12, Foreground = WpfBrushes.White });
+                txt.Children.Add(new TextBlock { Text = p.Desc, FontSize = 10.5, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0) });
+                dp.Children.Add(txt); card.Child = dp;
+
+                Action refreshThisCard = delegate
+                {
+                    string liveBg = (f != null && !string.IsNullOrWhiteSpace(f.CustomBgHex)) ? f.CustomBgHex : gs.BgHex;
+                    string liveAc = (f != null && !string.IsNullOrWhiteSpace(f.CustomAccentHex)) ? f.CustomAccentHex : gs.AccentHex;
+                    string liveTx = (f != null && !string.IsNullOrWhiteSpace(f.CustomTextHex)) ? f.CustomTextHex : gs.TextHex;
+                    string liveThemeId = (f != null)
+                        ? (!string.IsNullOrEmpty(f.CustomThemeId) ? f.CustomThemeId : gs.ThemeId)
+                        : gs.ThemeId;
+
+                    bool anyColorMatch = string.Equals(liveBg, p.BgHex, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(liveAc, p.AccentHex, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(liveTx, p.TextHex, StringComparison.OrdinalIgnoreCase);
+                    bool isThemeActive = string.Equals(liveThemeId, p.Id, StringComparison.OrdinalIgnoreCase) && anyColorMatch;
+
+                    card.Background = isThemeActive ? StyleUtil.MakeBrush("#1C2742", 1.0) : StyleUtil.MakeBrush("#141B2D", 1.0);
+                    card.BorderBrush = StyleUtil.MakeBrush(p.AccentHex, isThemeActive ? 0.95 : 0.36);
+                    card.BorderThickness = new Thickness(isThemeActive ? 1.8 : 1.0);
+                    if (isThemeActive)
+                    {
+                        orb.Child = new TextBlock
+                        {
+                            Text = "✓", FontSize = 11, FontWeight = FontWeights.Bold,
+                            Foreground = IsLightColor(p.BgHex) ? StyleUtil.MakeBrush("#0F172A", 1.0) : WpfBrushes.White,
+                            HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center
+                        };
+                    }
+                    else
+                    {
+                        orb.Child = null;
+                    }
+                };
+                refreshThisCard();
+                themeCardRefreshers.Add(refreshThisCard);
+
+                card.MouseLeftButtonUp += delegate
+                {
+                    double savedOffset = _designScroll != null ? _designScroll.VerticalOffset : 0;
+                    gs.LiquidGlassEnabled = !p.DisableLiquidGlass;
+                    gs.CursorGlowEnabled = !p.DisableLiquidGlass;
+                    if (f != null)
+                    {
+                        f.CustomThemeId = p.Id;
+                        f.CustomBgHex = p.BgHex; f.CustomAccentHex = p.AccentHex; f.CustomTextHex = p.TextHex;
+                        f.CustomBgTransparencyPct = p.BgTransparencyPct; f.CustomPopupTransparencyPct = p.PopupTransparencyPct;
+                    }
+                    else
+                    {
+                        gs.ThemeId = p.Id; gs.BgHex = p.BgHex; gs.PopupBgHex = p.PopupBgHex;
+                        gs.BgTransparencyPct = p.BgTransparencyPct; gs.PopupTransparencyPct = p.PopupTransparencyPct;
+                        gs.AccentHex = p.AccentHex; gs.TextHex = p.TextHex;
+                        foreach (FolderData fl in AppController.Instance.Config.Folders)
+                        {
+                            fl.CustomThemeId = ""; fl.CustomBgHex = ""; fl.CustomAccentHex = ""; fl.CustomTextHex = ""; fl.CustomBgTransparencyPct = -1; fl.CustomPopupTransparencyPct = -1;
+                        }
+                    }
+                    AppController.Instance.SaveConfig();
+                    AppController.Instance.RefreshTilesOnly();
+                    RebuildDesignControls();
+                    if (_designScroll != null) _designScroll.ScrollToVerticalOffset(savedOffset);
+                };
+                themeGrid.Children.Add(card);
+            }
+            _designBodyPanel.Children.Add(themeGrid);
+
+            Action checkThemeDetached = delegate
+            {
+                string liveBg = (f != null && !string.IsNullOrWhiteSpace(f.CustomBgHex)) ? f.CustomBgHex : gs.BgHex;
+                string liveAc = (f != null && !string.IsNullOrWhiteSpace(f.CustomAccentHex)) ? f.CustomAccentHex : gs.AccentHex;
+                string liveTx = (f != null && !string.IsNullOrWhiteSpace(f.CustomTextHex)) ? f.CustomTextHex : gs.TextHex;
+                string liveThemeId = (f != null)
+                    ? (!string.IsNullOrEmpty(f.CustomThemeId) ? f.CustomThemeId : gs.ThemeId)
+                    : gs.ThemeId;
+
+                if (!string.IsNullOrEmpty(liveThemeId) && liveThemeId != "custom")
+                {
+                    ThemePreset activeP = StyleUtil.Themes.FirstOrDefault(tp => string.Equals(tp.Id, liveThemeId, StringComparison.OrdinalIgnoreCase));
+                    if (activeP != null)
+                    {
+                        bool anyM = string.Equals(liveBg, activeP.BgHex, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(liveAc, activeP.AccentHex, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(liveTx, activeP.TextHex, StringComparison.OrdinalIgnoreCase);
+                        if (!anyM)
+                        {
+                            if (f != null) f.CustomThemeId = "custom";
+                            else gs.ThemeId = "custom";
+                            AppController.Instance.SaveConfig();
+                        }
+                    }
+                }
+                foreach (Action tr in themeCardRefreshers) tr();
+            };
+
+            if (gs.RecentBgColors == null) gs.RecentBgColors = new List<string>();
+            if (gs.RecentBorderColors == null) gs.RecentBorderColors = new List<string>();
+            if (gs.RecentTextColors == null) gs.RecentTextColors = new List<string>();
+            if (gs.RecentGlowColors == null) gs.RecentGlowColors = new List<string>();
+
+            _designBodyPanel.Children.Add(MakeSectionHeader("Цвета"));
+            _designBodyPanel.Children.Add(MakeCompactColorRow("Цвет стекла папки", curBg, gs.RecentBgColors, delegate(string hex)
+            {
+                if (f != null) f.CustomBgHex = hex;
+                else { gs.BgHex = hex; gs.PopupBgHex = hex; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomBgHex = ""; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+                checkThemeDetached();
+            }));
+            _designBodyPanel.Children.Add(MakeCompactColorRow("Цвет рамки", curAc, gs.RecentBorderColors, delegate(string hex)
+            {
+                if (f != null) f.CustomAccentHex = hex;
+                else { gs.AccentHex = hex; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomAccentHex = ""; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+                checkThemeDetached();
+            }));
+            _designBodyPanel.Children.Add(MakeCompactColorRow("Цвет текста", curTx, gs.RecentTextColors, delegate(string hex)
+            {
+                if (f != null) f.CustomTextHex = hex;
+                else { gs.TextHex = hex; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomTextHex = ""; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+                checkThemeDetached();
+            }));
+
+            // Icon-count based sizing (Step = 1 everywhere!)
+            int curCCols = (f != null && f.CustomClosedCols > 0) ? f.CustomClosedCols : gs.ClosedCols;
+            int curCRows = (f != null && f.CustomClosedRows > 0) ? f.CustomClosedRows : gs.ClosedRows;
+            int curCCell = (f != null && f.CustomClosedCellPx > 0) ? f.CustomClosedCellPx : gs.ClosedCellPx;
+            int curOCols = (f != null && f.CustomOpenCols > 0) ? f.CustomOpenCols : gs.OpenCols;
+            int curORows = (f != null && f.CustomOpenRows > 0) ? f.CustomOpenRows : gs.OpenRows;
+            int curRad = (f != null && f.CustomCornerRadius >= 0) ? f.CustomCornerRadius : gs.CornerRadius;
+            int curBgTr = (f != null && f.CustomBgTransparencyPct >= 0) ? f.CustomBgTransparencyPct : gs.BgTransparencyPct;
+            int curPopTr = (f != null && f.CustomPopupTransparencyPct >= 0) ? f.CustomPopupTransparencyPct : gs.PopupTransparencyPct;
+
+            _designBodyPanel.Children.Add(MakeSectionHeader("Размеры (в количестве иконок — без пустых дырок)"));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Закрытая папка: иконок в ширину", 2, 6, 1, curCCols, "шт", delegate(int v)
+            {
+                if (f != null) f.CustomClosedCols = v; else { gs.ClosedCols = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomClosedCols = 0; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Закрытая папка: иконок в высоту", 2, 6, 1, curCRows, "шт", delegate(int v)
+            {
+                if (f != null) f.CustomClosedRows = v; else { gs.ClosedRows = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomClosedRows = 0; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Масштаб ячейки закрытой папки", 22, 44, 1, curCCell, "px", delegate(int v)
+            {
+                if (f != null) f.CustomClosedCellPx = v; else { gs.ClosedCellPx = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomClosedCellPx = 0; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Открытая папка: ярлыков в ряд (ширина)", 2, 7, 1, curOCols, "шт", delegate(int v)
+            {
+                if (f != null) f.CustomOpenCols = v; else { gs.OpenCols = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomOpenCols = 0; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Открытая папка: ярлыков в столбец (высота)", 1, 5, 1, curORows, "шт", delegate(int v)
+            {
+                if (f != null) f.CustomOpenRows = v; else { gs.OpenRows = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomOpenRows = 0; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Размер иконок внутри открытой папки", 30, 50, 1, gs.IconSize, "px", delegate(int v)
+            {
+                gs.IconSize = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+
+            _designBodyPanel.Children.Add(MakeSectionHeader("Прозрачность и углы"));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Прозрачность закрытой папки (0% — матовая, 100% — прозрачная)", 0, 100, 1, curBgTr, "%", delegate(int v)
+            {
+                if (f != null) f.CustomBgTransparencyPct = v; else { gs.BgTransparencyPct = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomBgTransparencyPct = -1; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Прозрачность открытой папки (0% — матовая, 100% — прозрачная)", 0, 100, 1, curPopTr, "%", delegate(int v)
+            {
+                if (f != null) f.CustomPopupTransparencyPct = v; else { gs.PopupTransparencyPct = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomPopupTransparencyPct = -1; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+            _designBodyPanel.Children.Add(MakeIntSliderCard("Скругление углов (0 — острые, 32 — круглые)", 0, 32, 1, curRad, "px", delegate(int v)
+            {
+                if (f != null) f.CustomCornerRadius = v; else { gs.CornerRadius = v; foreach (FolderData fl in AppController.Instance.Config.Folders) fl.CustomCornerRadius = -1; }
+                AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly();
+            }));
+
+            _designBodyPanel.Children.Add(MakeToggleSwitchCard("Показывать название под папкой", "Выключи для чистого вида как на смартфоне", gs.ShowLabel, delegate(bool v) { gs.ShowLabel = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            _designBodyPanel.Children.Add(MakeToggleSwitchCard("Подложка под текстом названия", "Делает текст читаемым на светлых обоях", gs.LabelBackdrop, delegate(bool v) { gs.LabelBackdrop = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+        }
+
+        private UIElement BuildEffectsPage()
+        {
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 10, 16) };
+            GlobalSettings s = AppController.Instance.Config.Settings;
+
+            sp.Children.Add(MakeSectionHeader("Эффект «Жидкое стекло» (Liquid Glass)"));
+            sp.Children.Add(MakeToggleSwitchCard("Реалистичный блик жидкого стекла", "Добавляет объёмное преломление света и глянцевую грань", s.LiquidGlassEnabled, delegate(bool v) { s.LiquidGlassEnabled = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            sp.Children.Add(MakeIntSliderCard("Интенсивность блика стекла", 0, 100, 1, s.LiquidSheenPct, "%", delegate(int v) { s.LiquidSheenPct = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+
+            sp.Children.Add(MakeSectionHeader("Свечение от курсора внутри папки"));
+            sp.Children.Add(MakeToggleSwitchCard("Свечение вслед за курсором", "Стекло мягко подсвечивается под курсором внутри открытой папки", s.CursorGlowEnabled, delegate(bool v) { s.CursorGlowEnabled = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            sp.Children.Add(MakeIntSliderCard("Яркость свечения курсора", 0, 100, 1, s.CursorGlowIntensityPct, "%", delegate(int v) { s.CursorGlowIntensityPct = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            sp.Children.Add(MakeIntSliderCard("Радиус пятна свечения", 80, 300, 1, s.CursorGlowRadius, "px", delegate(int v) { s.CursorGlowRadius = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            if (s.RecentGlowColors == null) s.RecentGlowColors = new List<string>();
+            sp.Children.Add(MakeCompactColorRow("Цвет свечения курсора", string.IsNullOrWhiteSpace(s.CursorGlowHex) ? "#60A5FA" : s.CursorGlowHex, s.RecentGlowColors, delegate(string hex) { s.CursorGlowHex = hex; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+
+            sp.Children.Add(MakeSectionHeader("Анимации и дополнительная физика"));
+            sp.Children.Add(MakeSegmentedCard("Стиль открытия папки",
+                new string[] { "Плавная", "Мягкая снизу", "Без анимации" },
+                new string[] { "smooth", "slide", "none" },
+                s.AnimStyle ?? "smooth",
+                delegate(string val) { s.AnimStyle = val; AppController.Instance.SaveConfig(); }));
+
+            sp.Children.Add(MakeIntSliderCard("Длительность анимации", 80, 360, 1, s.AnimDurationMs, "мс", delegate(int v) { s.AnimDurationMs = v; AppController.Instance.SaveConfig(); }));
+
+            sp.Children.Add(MakeToggleSwitchCard("Анимация «Желе»", "Папка мягко колышется от курсора (при выключенном автооткрытии) и вздрагивает как желе при закидывании/вытаскивании файлов и клике", s.JellyEffectEnabled, delegate(bool v)
+            {
+                s.JellyEffectEnabled = v; AppController.Instance.SaveConfig();
+            }));
+            sp.Children.Add(MakeToggleSwitchCard("Увеличение иконок при наведении внутри папки", "Иконки мягко приподнимаются под курсором", s.IconHoverZoom, delegate(bool v) { s.IconHoverZoom = v; AppController.Instance.SaveConfig(); AppController.Instance.RefreshTilesOnly(); }));
+            sp.Children.Add(MakeToggleSwitchCard("Увеличение самой папки при наведении на столе", "Плавный живой отклик при наведении мыши", s.TileHoverZoom, delegate(bool v) { s.TileHoverZoom = v; AppController.Instance.SaveConfig(); }));
+
+            sv.Content = sp;
+            return sv;
+        }
+
+        private UIElement BuildSystemPage()
+        {
+            ScrollViewer sv = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            StackPanel sp = new StackPanel { Margin = new Thickness(0, 0, 10, 16) };
+            GlobalSettings s = AppController.Instance.Config.Settings;
+
+            sp.Children.Add(MakeSectionHeader("Поведение и сетка"));
+            sp.Children.Add(MakeSegmentedCard("Где раскрывается открытая папка",
+                new string[] { "Снизу", "Сверху", "Слева", "Справа", "Поверх" },
+                new string[] { "bottom", "top", "left", "right", "center" },
+                s.OpenPosition ?? "bottom",
+                delegate(string val) { s.OpenPosition = val; AppController.Instance.SaveConfig(); }));
+            sp.Children.Add(MakeToggleSwitchCard("Автооткрытие при наведении мыши", "Наведи курсор и подержи — папка сама плавно раскроется", s.OpenOnHover, delegate(bool v) { s.OpenOnHover = v; AppController.Instance.SaveConfig(); AppController.Instance.UpdateTrayMenu(); }));
+            sp.Children.Add(MakeIntSliderCard("Задержка перед открытием по наведению (до 2 сек)", 100, 2000, 1, s.HoverDelayMs, "мс", delegate(int v) { s.HoverDelayMs = v; AppController.Instance.SaveConfig(); }));
+
+            sp.Children.Add(MakeSegmentedCard("Привязка к сетке при перетаскивании",
+                new string[] { "Сетка стола", "Мелкая (16 px)", "Средняя (32 px)", "Свободно" },
+                new string[] { "desktop", "fine", "medium", "off" },
+                s.SnapMode ?? "desktop",
+                delegate(string val) { s.SnapMode = val; AppController.Instance.SaveConfig(); }));
+
+            sp.Children.Add(MakeToggleSwitchCard("Закрепить позиции папок", "Защита от случайного перетаскивания мышкой", s.LockPositions, delegate(bool v) { s.LockPositions = v; AppController.Instance.SaveConfig(); AppController.Instance.UpdateTrayMenu(); }));
+            sp.Children.Add(MakeSectionHeader("Зона удаления папки (при перетаскивании)"));
+            sp.Children.Add(MakeSegmentedGridCard("Расположение зоны удаления",
+                new string[] { "Сверху", "Снизу", "Слева", "Справа", "↖ Лево-верх", "↗ Право-верх", "↙ Лево-низ", "↘ Право-низ" },
+                new string[] { "top", "bottom", "left", "right", "topleft", "topright", "bottomleft", "bottomright" },
+                4,
+                s.TrashZonePosition ?? "top",
+                delegate(string val) { s.TrashZonePosition = val; AppController.Instance.SaveConfig(); }));
+            sp.Children.Add(MakeIntSliderCard("Размер зоны удаления", 70, 150, 1, s.TrashZoneScalePct > 0 ? s.TrashZoneScalePct : 100, "%", delegate(int v) { s.TrashZoneScalePct = v; AppController.Instance.SaveConfig(); }));
+
+            sp.Children.Add(MakeToggleSwitchCard("Автозапуск с Windows", "Папки появляются сразу после включения ПК", s.LaunchAtStartup, delegate(bool v) { s.LaunchAtStartup = v; AppController.Instance.SaveConfig(); AppController.Instance.ApplyAutostart(); }));
+
+            sv.Content = sp;
+            return sv;
+        }
+
+        private TextBlock MakeSectionHeader(string text)
+        {
+            return new TextBlock { Text = text, FontSize = 13.5, FontWeight = FontWeights.SemiBold, Foreground = StyleUtil.MakeBrush("#93C5FD", 1.0), Margin = new Thickness(0, 6, 0, 10) };
+        }
+
+        private readonly List<Action> _colorRowRefreshers = new List<Action>();
+
+        private static bool IsLightColor(string hex)
+        {
+            try
+            {
+                WpfColor c = (WpfColor)WpfColorConverter.ConvertFromString(hex);
+                double lum = (0.299 * c.R + 0.587 * c.G + 0.114 * c.B) / 255.0;
+                return lum > 0.62;
+            }
+            catch { return false; }
+        }
+
+        private static void RecordRecentCustomColor(List<string> targetList, string hex)
+        {
+            if (targetList == null || string.IsNullOrWhiteSpace(hex)) return;
+            string norm = hex.Trim().ToUpperInvariant();
+            if (!norm.StartsWith("#")) norm = "#" + norm;
+            foreach (string std in StyleUtil.CompactPalette)
+            {
+                if (string.Equals(std, norm, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            for (int i = targetList.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(targetList[i], norm, StringComparison.OrdinalIgnoreCase))
+                    targetList.RemoveAt(i);
+            }
+            targetList.Insert(0, norm);
+            while (targetList.Count > 3) targetList.RemoveAt(targetList.Count - 1);
+            AppController.Instance.SaveConfig();
+        }
+
+        private UIElement MakeCompactColorRow(string label, string currentHex, List<string> customList, Action<string> onPick)
+        {
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+            StackPanel sp = new StackPanel();
+            DockPanel top = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
+            WrapPanel swatches = new WrapPanel();
+
+            string activeHex = string.IsNullOrWhiteSpace(currentHex) ? "" : currentHex.Trim().ToUpperInvariant();
+            Action rebuildSwatches = null;
+
+            Func<string, Border> makeSwatch = delegate(string hex)
+            {
+                string h = hex.Trim().ToUpperInvariant();
+                bool isSel = string.Equals(h, activeHex, StringComparison.OrdinalIgnoreCase);
+                Border sw = new Border
+                {
+                    Width = 24, Height = 24, CornerRadius = new CornerRadius(12),
+                    Margin = new Thickness(0, 0, 8, 2),
+                    Background = StyleUtil.MakeBrush(h, 1.0),
+                    BorderBrush = isSel ? WpfBrushes.White : StyleUtil.MakeBrush("#FFFFFF", 0.3),
+                    BorderThickness = isSel ? new Thickness(2.2) : new Thickness(1.2),
+                    Cursor = WpfCursors.Hand,
+                    ToolTip = h
+                };
+                if (isSel)
+                {
+                    sw.Child = new TextBlock
+                    {
+                        Text = "✓", FontSize = 11, FontWeight = FontWeights.Bold,
+                        Foreground = IsLightColor(h) ? StyleUtil.MakeBrush("#0F172A", 1.0) : WpfBrushes.White,
+                        HorizontalAlignment = WpfHorizontalAlignment.Center,
+                        VerticalAlignment = WpfVerticalAlignment.Center
+                    };
+                }
+                sw.MouseLeftButtonUp += delegate
+                {
+                    activeHex = h;
+                    onPick(h);
+                    if (rebuildSwatches != null) rebuildSwatches();
+                };
+                return sw;
+            };
+
+            rebuildSwatches = delegate
+            {
+                swatches.Children.Clear();
+                foreach (string hex in StyleUtil.CompactPalette)
+                {
+                    swatches.Children.Add(makeSwatch(hex));
+                }
+                List<string> customs = customList;
+                if (customs != null && customs.Count > 0)
+                {
+                    swatches.Children.Add(new Border
+                    {
+                        Width = 1.5, Height = 18, CornerRadius = new CornerRadius(1),
+                        Background = StyleUtil.MakeBrush("#FFFFFF", 0.28),
+                        Margin = new Thickness(1, 0, 9, 2),
+                        VerticalAlignment = WpfVerticalAlignment.Center
+                    });
+                    int shown = 0;
+                    foreach (string chex in customs)
+                    {
+                        if (shown >= 3) break;
+                        swatches.Children.Add(makeSwatch(chex));
+                        shown++;
+                    }
+                }
+            };
+
+            _colorRowRefreshers.Add(rebuildSwatches);
+
+            Border customBtn = StyleUtil.MakePillButton("🎨 Свой цвет", "#1E293B", "#3B82F6", delegate
+            {
+                string lastPicked = activeHex;
+                ModernColorPickerWindow picker = new ModernColorPickerWindow(activeHex, delegate(string liveHex)
+                {
+                    lastPicked = liveHex;
+                    activeHex = (liveHex ?? "").Trim().ToUpperInvariant();
+                    onPick(liveHex);
+                });
+                picker.ShowDialog();
+                string finalHex = !string.IsNullOrWhiteSpace(picker.SelectedHex) ? picker.SelectedHex : lastPicked;
+                if (!string.IsNullOrWhiteSpace(finalHex))
+                {
+                    activeHex = finalHex.Trim().ToUpperInvariant();
+                    RecordRecentCustomColor(customList, activeHex);
+                    if (rebuildSwatches != null) rebuildSwatches();
+                }
+            });
+            customBtn.Padding = new Thickness(12, 5, 12, 5); customBtn.Margin = new Thickness(0);
+            DockPanel.SetDock(customBtn, Dock.Right);
+            top.Children.Add(customBtn);
+            top.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5, FontWeight = FontWeights.Medium, VerticalAlignment = WpfVerticalAlignment.Center });
+            sp.Children.Add(top);
+
+            rebuildSwatches();
+            sp.Children.Add(swatches);
+            card.Child = sp;
+            return card;
+        }
+
+        private UIElement MakeIntSliderCard(string label, int min, int max, int step, int val, string suffix, Action<int> onChange)
+        {
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 8) };
+            StackPanel sp = new StackPanel();
+            DockPanel top = new DockPanel();
+            int clamped = Math.Max(min, Math.Min(max, val));
+            TextBlock valText = new TextBlock { Text = string.Format("{0} {1}", clamped, suffix), Foreground = StyleUtil.MakeBrush("#60A5FA", 1.0), FontSize = 12.5, FontWeight = FontWeights.SemiBold };
+            DockPanel.SetDock(valText, Dock.Right);
+            top.Children.Add(valText);
+            top.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5 });
+            sp.Children.Add(top);
+
+            Slider sl = new Slider { Style = StyleUtil.GetModernSliderStyle(), Minimum = min, Maximum = max, TickFrequency = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Value = clamped, Margin = new Thickness(0, 6, 0, 0) };
+            sl.ValueChanged += delegate
+            {
+                int rounded = (int)Math.Round(sl.Value);
+                valText.Text = string.Format("{0} {1}", rounded, suffix);
+                onChange(rounded);
+            };
+            sp.Children.Add(sl);
+            card.Child = sp;
+            return card;
+        }
+
+        private UIElement MakeSegmentedCard(string label, string[] titles, string[] values, string currentVal, Action<string> onSelect)
+        {
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 8) };
+            StackPanel sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8) });
+
+            Border pillTrack = new Border { CornerRadius = new CornerRadius(10), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), Padding = new Thickness(3) };
+            Grid g = new Grid();
+            List<Border> btns = new List<Border>();
+            string activeVal = currentVal;
+
+            Action refreshVisuals = delegate
+            {
+                for (int i = 0; i < btns.Count; i++)
+                {
+                    bool isSel = values[i] == activeVal;
+                    btns[i].Background = isSel ? StyleUtil.MakeBrush("#3B82F6", 1.0) : WpfBrushes.Transparent;
+                    TextBlock tb = btns[i].Child as TextBlock;
+                    if (tb != null) tb.Foreground = isSel ? WpfBrushes.White : StyleUtil.MakeBrush("#94A3B8", 1.0);
+                }
+            };
+
+            for (int i = 0; i < titles.Length; i++)
+            {
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                string capturedVal = values[i];
+                Border b = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 7, 4, 7), Cursor = WpfCursors.Hand, Child = new TextBlock { Text = titles[i], FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = WpfHorizontalAlignment.Center } };
+                b.MouseLeftButtonUp += delegate { activeVal = capturedVal; refreshVisuals(); onSelect(capturedVal); };
+                Grid.SetColumn(b, i); g.Children.Add(b); btns.Add(b);
+            }
+
+            refreshVisuals();
+            pillTrack.Child = g; sp.Children.Add(pillTrack); card.Child = sp;
+            return card;
+        }
+
+        private UIElement MakeSegmentedGridCard(string label, string[] titles, string[] values, int cols, string currentVal, Action<string> onSelect)
+        {
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 10, 14, 12), Margin = new Thickness(0, 0, 0, 8) };
+            StackPanel sp = new StackPanel();
+            sp.Children.Add(new TextBlock { Text = label, Foreground = WpfBrushes.White, FontSize = 12.5, Margin = new Thickness(0, 0, 0, 8) });
+
+            Border pillTrack = new Border { CornerRadius = new CornerRadius(10), Background = StyleUtil.MakeBrush("#0B0F19", 1.0), Padding = new Thickness(3) };
+            Grid g = new Grid();
+            int rows = (titles.Length + cols - 1) / cols;
+            for (int c = 0; c < cols; c++) g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int r = 0; r < rows; r++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+            List<Border> btns = new List<Border>();
+            string activeVal = currentVal;
+
+            Action refreshVisuals = delegate
+            {
+                for (int i = 0; i < btns.Count; i++)
+                {
+                    bool isSel = values[i] == activeVal;
+                    btns[i].Background = isSel ? StyleUtil.MakeBrush("#3B82F6", 1.0) : WpfBrushes.Transparent;
+                    TextBlock tb = btns[i].Child as TextBlock;
+                    if (tb != null) tb.Foreground = isSel ? WpfBrushes.White : StyleUtil.MakeBrush("#94A3B8", 1.0);
+                }
+            };
+
+            for (int i = 0; i < titles.Length; i++)
+            {
+                string capturedVal = values[i];
+                Border b = new Border { CornerRadius = new CornerRadius(8), Padding = new Thickness(4, 7, 4, 7), Margin = new Thickness(1), Cursor = WpfCursors.Hand, Child = new TextBlock { Text = titles[i], FontSize = 12, FontWeight = FontWeights.SemiBold, HorizontalAlignment = WpfHorizontalAlignment.Center } };
+                b.MouseLeftButtonUp += delegate { activeVal = capturedVal; refreshVisuals(); onSelect(capturedVal); };
+                Grid.SetRow(b, i / cols);
+                Grid.SetColumn(b, i % cols);
+                g.Children.Add(b);
+                btns.Add(b);
+            }
+
+            refreshVisuals();
+            pillTrack.Child = g; sp.Children.Add(pillTrack); card.Child = sp;
+            return card;
+        }
+
+        private UIElement MakeToggleSwitchCard(string title, string desc, bool initialState, Action<bool> onChange)
+        {
+            bool state = initialState;
+            Border card = new Border { CornerRadius = new CornerRadius(12), Background = StyleUtil.MakeBrush("#141B2D", 1.0), BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.07), BorderThickness = new Thickness(1), Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 0, 0, 8), Cursor = WpfCursors.Hand };
+            DockPanel dp = new DockPanel();
+            Border pill = new Border { Width = 42, Height = 24, CornerRadius = new CornerRadius(12), Padding = new Thickness(3), VerticalAlignment = WpfVerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
+            Ellipse knob = new Ellipse { Width = 18, Height = 18, Fill = WpfBrushes.White };
+            pill.Child = knob;
+
+            Action updateSwitch = delegate { pill.Background = StyleUtil.MakeBrush(state ? "#3B82F6" : "#334155", 1.0); knob.HorizontalAlignment = state ? WpfHorizontalAlignment.Right : WpfHorizontalAlignment.Left; };
+            updateSwitch();
+            DockPanel.SetDock(pill, Dock.Right); dp.Children.Add(pill);
+
+            StackPanel txt = new StackPanel();
+            txt.Children.Add(new TextBlock { Text = title, Foreground = WpfBrushes.White, FontSize = 13, FontWeight = FontWeights.Medium });
+            txt.Children.Add(new TextBlock { Text = desc, Foreground = StyleUtil.MakeBrush("#94A3B8", 1.0), FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            dp.Children.Add(txt);
+
+            card.MouseLeftButtonUp += delegate { state = !state; updateSwitch(); onChange(state); };
+            card.Child = dp;
+            return card;
+        }
+    }
+
+    // ==================== ENTRY POINT ====================
+
+    public class Program
+    {
+        private static Mutex _singleInstanceMutex;
+
+        [STAThread]
+        public static void Main(string[] args)
+        {
+            bool wantsNewFolder = args != null && args.Any(a => string.Equals(a, "--new-folder", StringComparison.OrdinalIgnoreCase));
+            bool wantsRestoreAll = args != null && args.Any(a => string.Equals(a, "--restore-all", StringComparison.OrdinalIgnoreCase));
+
+            if (wantsRestoreAll) { DesktopVault.RestoreEntireVaultToDesktop(); return; }
+
+            bool createdNew;
+            _singleInstanceMutex = new Mutex(true, "Global\\GlassFoldersWin11NativeApp", out createdNew);
+            if (!createdNew) { SendCommandToRunningInstance(wantsNewFolder ? "NEW_FOLDER" : "OPEN_SETTINGS"); return; }
+
+            WpfApplication app = new WpfApplication();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
+            AppController controller = new AppController();
+            app.Startup += delegate { controller.Start(wantsNewFolder); };
+            app.Run();
+        }
+
+        private static void SendCommandToRunningInstance(string cmd)
+        {
+            try
+            {
+                using (NamedPipeClientStream client = new NamedPipeClientStream(".", AppController.PipeName, PipeDirection.Out))
+                {
+                    client.Connect(1200);
+                    using (StreamWriter sw = new StreamWriter(client, Encoding.UTF8)) { sw.WriteLine(cmd); sw.Flush(); }
+                }
+            }
+            catch { }
+        }
+    }
+}
