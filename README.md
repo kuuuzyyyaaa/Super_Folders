@@ -1,6 +1,6 @@
 # Super Folders
 
-Скачай Suoer Folders (Последнняя версия) **[`Super Folders.zip`](../../releases/latest/download/Super.Folders.zip)**
+Скачай Suoer Folders (Последняя версия) **[`Super Folders.zip`](../../releases/latest/download/Super.Folders.zip)**
 
 **Super Folders** — лёгкое нативное приложение для **Windows 10 и Windows 11**, которое превращает обычный рабочий стол в аккуратное пространство со стеклянными папками-виджетами как на смартфоне: эффект жидкого стекла (**Liquid Glass**), нативные стили Windows 11, мини-проводник внутри папок, умное перетаскивание и гибкая настройка под любой вкус.
 
