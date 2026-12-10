@@ -1,6 +1,6 @@
 # Super Folders
 
-**[⬇️ Скачать Super Folders.zip (последняя версия)](../../releases/latest/download/Super.Folders.zip)** · [Все релизы](../../releases/latest)
+**[⬇️ Скачать Super Folders.zip (последняя версия)](../../releases/latest/download/Super_Folders.zip)** · [Все релизы](../../releases/latest)
 
 **Super Folders** — лёгкое нативное приложение для **Windows 10 и Windows 11**, которое превращает обычный рабочий стол в аккуратное пространство со стеклянными папками-виджетами как на смартфоне: эффект жидкого стекла (**Liquid Glass**), нативные стили Windows 11, полноценный мини-проводник внутри папок, умное перетаскивание и гибкая настройка под любой вкус.
 
@@ -78,7 +78,7 @@
 
 ## Установка (2 секунды, без интернета)
 
-1. Скачай **1. Скачай **[`Super Folders.zip`](../../releases/latest/download/Super.Folders.zip)** (или перейди в раздел **[Releases](../../releases/latest)**).** (или перейди в раздел **\[suspicious link removed\]**).
+1. Скачай **1. Скачай **[`Super Folders.zip`](../../releases/latest/download/Super_Folders.zip)** (или перейди в раздел **[Releases](../../releases/latest)**).** (или перейди в раздел **\[suspicious link removed\]**).
 2. Распакуй архив в любую временную папку и запусти **`Установить Super Folders.bat`**.
 3. В окне Проводника выбери папку, где будет жить программа (например, `D:\Super Folders`).
 4. Через 2 секунды установщик соберёт готовый **`Super Folders.exe`**, настроит пункты **`Super Folder`** и **`Превратить в Super Folder`** в меню ПКМ и создаст скрипт полного удаления.
