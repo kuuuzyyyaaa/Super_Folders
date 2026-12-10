@@ -92,10 +92,16 @@ echo echo Удаляю папку "%INSTALL_DIR%"...
 echo set "CLEANUP_SCRIPT=%%TEMP%%\SuperFoldersCleanup_%%RANDOM%%.cmd"
 echo ^(
 echo @echo off
-echo timeout /t 2 /nobreak ^>nul
-echo rmdir /s /q "%INSTALL_DIR%"
-echo del "%%~f0"
+echo cd /d "%%TEMP%%"
+echo for /L %%%%i in ^(1,1,6^) do ^(
+echo   timeout /t 1 /nobreak ^>nul
+echo   if exist "%INSTALL_DIR%" rmdir /s /q "%INSTALL_DIR%" ^>nul 2^>^&1
+echo   if not exist "%INSTALL_DIR%" goto :done_cleanup
+echo ^)
+echo :done_cleanup
+echo del "%%~f0" ^>nul 2^>^&1
 echo ^) ^> "%%CLEANUP_SCRIPT%%"
+echo cd /d "%%TEMP%%"
 echo start "" /b "%%ComSpec%%" /c ""%%CLEANUP_SCRIPT%%""
 echo exit /b 0
 ) > "%INSTALL_DIR%\Удалить Super Folders.bat"

@@ -349,12 +349,52 @@ namespace GlassFolders
 
         private static readonly Dictionary<string, ImageSource> IconCache = new Dictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
 
+        private static readonly IntPtr HWND_TOPMOST_PTR = new IntPtr(-1);
+
         public static void SendToDesktopLayer(Window win)
         {
             try
             {
                 IntPtr hwnd = new WindowInteropHelper(win).Handle;
                 if (hwnd != IntPtr.Zero) SetWindowPos(hwnd, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            catch { }
+        }
+
+        public static void BringWindowTopmost(Window win)
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(win).Handle;
+                if (hwnd != IntPtr.Zero) SetWindowPos(hwnd, HWND_TOPMOST_PTR, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            catch { }
+        }
+
+        public static void MoveWindowTopmostPx(Window win, int pxX, int pxY)
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(win).Handle;
+                if (hwnd != IntPtr.Zero) SetWindowPos(hwnd, HWND_TOPMOST_PTR, pxX, pxY, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE);
+            }
+            catch { }
+        }
+
+        [DllImport("user32.dll")]
+        private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+        [DllImport("user32.dll")]
+        private static extern int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+        public static void MakeWindowClickThrough(Window win)
+        {
+            try
+            {
+                IntPtr hwnd = new WindowInteropHelper(win).Handle;
+                if (hwnd != IntPtr.Zero)
+                {
+                    int ex = GetWindowLong(hwnd, -20); // GWL_EXSTYLE
+                    SetWindowLong(hwnd, -20, ex | 0x00000020 | 0x00000080 | 0x08000000); // WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+                }
             }
             catch { }
         }
@@ -2308,6 +2348,49 @@ namespace GlassFolders
             return result;
         }
 
+        public static bool MoveAllContentsIntoNormalDir(string srcDir, string dstDir)
+        {
+            if (string.IsNullOrWhiteSpace(srcDir) || string.IsNullOrWhiteSpace(dstDir)) return false;
+            string cleanSrc = srcDir.TrimEnd('\\');
+            string cleanDst = dstDir.TrimEnd('\\');
+            if (!Directory.Exists(cleanSrc) || !Directory.Exists(cleanDst)) return false;
+            string fullSrc = IOPath.GetFullPath(cleanSrc).TrimEnd('\\');
+            string fullDst = IOPath.GetFullPath(cleanDst).TrimEnd('\\');
+            if (string.Equals(fullSrc, fullDst, StringComparison.OrdinalIgnoreCase)) return false;
+            if (fullDst.StartsWith(fullSrc + "\\", StringComparison.OrdinalIgnoreCase)) return false;
+
+            bool allMoved = true;
+            try
+            {
+                foreach (string file in Directory.GetFiles(fullSrc))
+                {
+                    if (string.Equals(IOPath.GetFileName(file), "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!MovePathIntoNormalDir(fullDst, file)) allMoved = false;
+                }
+                foreach (string sub in Directory.GetDirectories(fullSrc))
+                {
+                    if (!MovePathIntoNormalDir(fullDst, sub)) allMoved = false;
+                }
+                if (allMoved)
+                {
+                    try
+                    {
+                        string ini = IOPath.Combine(fullSrc, "desktop.ini");
+                        if (File.Exists(ini)) { File.SetAttributes(ini, FileAttributes.Normal); File.Delete(ini); }
+                        File.SetAttributes(fullSrc, FileAttributes.Normal);
+                        if (Directory.GetFileSystemEntries(fullSrc).Length == 0)
+                        {
+                            Directory.Delete(fullSrc, false);
+                            NotifyDesktopInstant(fullSrc, true);
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { return false; }
+            return true;
+        }
+
         public static bool MoveAllContentsIntoFolder(string oldDesktopDir, FolderData newFolder)
         {
             if (!Directory.Exists(oldDesktopDir) || newFolder == null) return false;
@@ -2595,7 +2678,7 @@ namespace GlassFolders
                 "<ContentPresenter Grid.Column='0' ContentSource='Header' VerticalAlignment='Center'/>" +
                 "<TextBlock x:Name='arrow' Grid.Column='1' Text='▸' Foreground='#A1A1AA' FontSize='11' Margin='14,0,0,0' VerticalAlignment='Center' Visibility='Collapsed'/>" +
                 "</Grid></Border>" +
-                "<Popup x:Name='PART_Popup' Placement='Right' HorizontalOffset='-2' VerticalOffset='-5' IsOpen='{TemplateBinding IsSubmenuOpen}' AllowsTransparency='True' Focusable='False' PopupAnimation='Fade'>" +
+                "<Popup x:Name='PART_Popup' Placement='Right' HorizontalOffset='4' VerticalOffset='-5' IsOpen='{TemplateBinding IsSubmenuOpen}' AllowsTransparency='True' Focusable='False' PopupAnimation='Fade'>" +
                 "<Border Background='#F5101014' BorderBrush='#33FFFFFF' BorderThickness='1' CornerRadius='12' Padding='5'>" +
                 "<StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/>" +
                 "</Border></Popup>" +
@@ -2614,6 +2697,179 @@ namespace GlassFolders
                 "<Border Height='1' Background='#1FFFFFFF' Margin='8,4,8,4'/>" +
                 "</ControlTemplate></Setter.Value></Setter></Style>";
             WpfApplication.Current.Resources[typeof(Separator)] = (Style)XamlReader.Parse(sepXaml);
+        }
+
+        private static ImageSource _cachedAppIcoSource;
+        public static ImageSource GetAppIconSmall()
+        {
+            if (_cachedAppIcoSource != null) return _cachedAppIcoSource;
+            try
+            {
+                string icoPath = IOPath.Combine(AppDomain.CurrentDomain.BaseDirectory, "Super Folders.ico");
+                if (File.Exists(icoPath))
+                {
+                    BitmapImage bi = new BitmapImage();
+                    bi.BeginInit();
+                    bi.UriSource = new Uri(icoPath, UriKind.Absolute);
+                    bi.DecodePixelWidth = 18;
+                    bi.CacheOption = BitmapCacheOption.OnLoad;
+                    bi.EndInit();
+                    bi.Freeze();
+                    _cachedAppIcoSource = bi;
+                    return bi;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        public static ContextMenu CreateThemedContextMenu(FolderData folder)
+        {
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            string bgHex = (folder != null && !string.IsNullOrWhiteSpace(folder.CustomBgHex)) ? folder.CustomBgHex : gs.PopupBgHex;
+            string borderHex = (folder != null && !string.IsNullOrWhiteSpace(folder.CustomAccentHex)) ? folder.CustomAccentHex : gs.BorderHex;
+            string textHex = (folder != null && !string.IsNullOrWhiteSpace(folder.CustomTextHex)) ? folder.CustomTextHex : gs.TextHex;
+            bool isLight = IsLightColor(bgHex);
+
+            WpfColor bgCol = ParseColor(bgHex, 1.0);
+            WpfColor brdCol = ParseColor(borderHex, 1.0);
+            WpfColor txtCol = ParseColor(textHex, 1.0);
+
+            int transPct = (folder != null && folder.CustomPopupTransparencyPct >= 0) ? folder.CustomPopupTransparencyPct : gs.PopupTransparencyPct;
+            byte bgAlpha = (byte)Math.Max(220, Math.Min(250, (int)((1.0 - (transPct / 100.0) * 0.35) * 255.0)));
+            string bgStr = string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", bgAlpha, bgCol.R, bgCol.G, bgCol.B);
+            string brdStr = string.Format("#{0:X2}{1:X2}{2:X2}{3:X2}", (byte)(isLight ? 90 : 75), brdCol.R, brdCol.G, brdCol.B);
+            string txtStr = string.Format("#FF{0:X2}{1:X2}{2:X2}", txtCol.R, txtCol.G, txtCol.B);
+            string hovStr = isLight ? "#22000000" : "#26FFFFFF";
+            string sepStr = isLight ? "#22000000" : "#1FFFFFFF";
+            string arrStr = isLight ? "#88000000" : "#A1A1AA";
+
+            ContextMenu cm = new ContextMenu { FontFamily = AppFont, Foreground = MakeBrush(textHex, 1.0) };
+
+            string cmXaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ContextMenu'>" +
+                "<Setter Property='HasDropShadow' Value='False'/>" +
+                "<Setter Property='SnapsToDevicePixels' Value='True'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ContextMenu'>" +
+                "<Border Background='" + bgStr + "' BorderBrush='" + brdStr + "' BorderThickness='1.1' CornerRadius='12' Padding='5'>" +
+                "<StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/>" +
+                "</Border></ControlTemplate></Setter.Value></Setter></Style>";
+            cm.Style = (Style)XamlReader.Parse(cmXaml);
+
+            string miXaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='MenuItem'>" +
+                "<Setter Property='Foreground' Value='" + txtStr + "'/>" +
+                "<Setter Property='FontFamily' Value='Segoe UI Variable Text, Segoe UI'/>" +
+                "<Setter Property='FontSize' Value='12.5'/>" +
+                "<Setter Property='Cursor' Value='Hand'/>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='MenuItem'>" +
+                "<Grid>" +
+                "<Border x:Name='bg' CornerRadius='8' Background='Transparent' Padding='10,6,12,6' Margin='1'>" +
+                "<Grid>" +
+                "<Grid.ColumnDefinitions><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto'/></Grid.ColumnDefinitions>" +
+                "<ContentPresenter Grid.Column='0' ContentSource='Header' VerticalAlignment='Center'/>" +
+                "<TextBlock x:Name='arrow' Grid.Column='1' Text='▸' Foreground='" + arrStr + "' FontSize='11' Margin='14,0,0,0' VerticalAlignment='Center' Visibility='Collapsed'/>" +
+                "</Grid></Border>" +
+                "<Popup x:Name='PART_Popup' Placement='Right' HorizontalOffset='4' VerticalOffset='-5' IsOpen='{TemplateBinding IsSubmenuOpen}' AllowsTransparency='True' Focusable='False' PopupAnimation='Fade'>" +
+                "<Border Background='" + bgStr + "' BorderBrush='" + brdStr + "' BorderThickness='1.1' CornerRadius='12' Padding='5'>" +
+                "<StackPanel IsItemsHost='True' KeyboardNavigation.DirectionalNavigation='Cycle'/>" +
+                "</Border></Popup>" +
+                "</Grid>" +
+                "<ControlTemplate.Triggers>" +
+                "<Trigger Property='HasItems' Value='True'><Setter TargetName='arrow' Property='Visibility' Value='Visible'/></Trigger>" +
+                "<Trigger Property='IsHighlighted' Value='True'><Setter TargetName='bg' Property='Background' Value='" + hovStr + "'/></Trigger>" +
+                "</ControlTemplate.Triggers>" +
+                "</ControlTemplate></Setter.Value></Setter></Style>";
+            cm.Resources[typeof(MenuItem)] = (Style)XamlReader.Parse(miXaml);
+
+            string sepXaml =
+                "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' " +
+                "xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Separator'>" +
+                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='Separator'>" +
+                "<Border Height='1' Background='" + sepStr + "' Margin='8,4,8,4'/>" +
+                "</ControlTemplate></Setter.Value></Setter></Style>";
+            cm.Resources[typeof(Separator)] = (Style)XamlReader.Parse(sepXaml);
+
+            cm.Opened += delegate
+            {
+                cm.Opacity = 0.0;
+                DoubleAnimation fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(135)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                Timeline.SetDesiredFrameRate(fade, 120);
+                cm.BeginAnimation(UIElement.OpacityProperty, fade);
+            };
+            return cm;
+        }
+
+        public static void AttachSubmenuGraceTimer(ContextMenu cm, MenuItem parentItem, int graceMs)
+        {
+            if (cm == null || parentItem == null) return;
+            parentItem.StaysOpenOnClick = true;
+            DateTime lastHover = DateTime.MinValue;
+            bool forceClosing = false;
+            DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+
+            Action touch = delegate
+            {
+                lastHover = DateTime.UtcNow;
+                if (!parentItem.IsSubmenuOpen && cm.IsOpen) parentItem.IsSubmenuOpen = true;
+                if (!timer.IsEnabled) timer.Start();
+            };
+
+            parentItem.MouseEnter += delegate { touch(); };
+            parentItem.MouseMove += delegate { lastHover = DateTime.UtcNow; };
+            foreach (object obj in parentItem.Items)
+            {
+                UIElement childEl = obj as UIElement;
+                if (childEl != null)
+                {
+                    childEl.MouseEnter += delegate { lastHover = DateTime.UtcNow; };
+                    childEl.MouseMove += delegate { lastHover = DateTime.UtcNow; };
+                }
+            }
+            parentItem.SubmenuClosed += delegate
+            {
+                if (!forceClosing && cm.IsOpen && (DateTime.UtcNow - lastHover).TotalMilliseconds < graceMs)
+                {
+                    bool otherHovered = false;
+                    foreach (object obj in cm.Items)
+                    {
+                        MenuItem mi = obj as MenuItem;
+                        if (mi != null && mi != parentItem && mi.IsMouseOver) { otherHovered = true; break; }
+                    }
+                    if (!otherHovered)
+                    {
+                        cm.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
+                        {
+                            if (cm.IsOpen && !forceClosing && (DateTime.UtcNow - lastHover).TotalMilliseconds < graceMs)
+                                parentItem.IsSubmenuOpen = true;
+                        }));
+                    }
+                }
+            };
+            timer.Tick += delegate
+            {
+                if (!cm.IsOpen) { timer.Stop(); return; }
+                bool anyHover = parentItem.IsMouseOver;
+                if (!anyHover)
+                {
+                    foreach (object obj in parentItem.Items)
+                    {
+                        UIElement childEl = obj as UIElement;
+                        if (childEl != null && childEl.IsMouseOver) { anyHover = true; break; }
+                    }
+                }
+                if (anyHover) { lastHover = DateTime.UtcNow; return; }
+                if ((DateTime.UtcNow - lastHover).TotalMilliseconds >= graceMs)
+                {
+                    timer.Stop();
+                    forceClosing = true;
+                    parentItem.IsSubmenuOpen = false;
+                    forceClosing = false;
+                }
+            };
+            cm.Closed += delegate { timer.Stop(); };
         }
 
         public static Style GetModernSliderStyle()
@@ -3121,8 +3377,22 @@ namespace GlassFolders
     // ==================== DELETE CONFIRMATION DIALOG ====================
 
     public enum FolderMergeChoice { Cancel, MergeFiles, NestFolder }
+    public enum DropOverlayMode { SuperFolder, ExternalFolder, FilesOnly }
+
     public class FolderDropOverlayWindow : Window
     {
+        private class DropTargetChip
+        {
+            public bool IsSuperFolder;
+            public string FolderId;
+            public string DirPath;
+            public string DisplayName;
+            public int Depth;
+            public Border ChipBorder;
+            public ScaleTransform Scale;
+            public Rect ScreenRect;
+        }
+
         private readonly Canvas _canvas;
         private readonly Border _cardMerge;
         private readonly Border _cardNest;
@@ -3130,9 +3400,23 @@ namespace GlassFolders
         private readonly ScaleTransform _scNest;
         private readonly TranslateTransform _trMerge;
         private readonly TranslateTransform _trNest;
+        private readonly List<DropTargetChip> _subChips = new List<DropTargetChip>();
         private Rect _mergeRect;
         private Rect _nestRect;
+        private Rect _rootTileRect;
+        private double _waL, _waT, _waR, _waB;
+        private double _winMinX, _winMinY;
+        private FolderTileWindow _anchorTile;
+        private DispatcherTimer _extWatchTimer;
+        private DateTime _extOutsideSince = DateTime.MaxValue;
+        private DateTime _extLmbUpSince = DateTime.MaxValue;
+
+        public DropOverlayMode Mode { get; private set; }
         public FolderMergeChoice HoveredChoice { get; private set; }
+        public string RootTargetFolderId { get; private set; }
+        public string ActiveTargetFolderId { get; private set; }
+        public string ActiveTargetNormalDir { get; private set; }
+        public bool IsExternalDrag { get { return Mode == DropOverlayMode.ExternalFolder || Mode == DropOverlayMode.FilesOnly; } }
 
         public FolderDropOverlayWindow()
         {
@@ -3144,6 +3428,7 @@ namespace GlassFolders
             ShowActivated = false;
             Topmost = true;
             IsHitTestVisible = false;
+            AllowDrop = false;
             FontFamily = StyleUtil.AppFont;
 
             _canvas = new Canvas();
@@ -3165,6 +3450,99 @@ namespace GlassFolders
             _canvas.Children.Add(_cardNest);
             Content = _canvas;
             Opacity = 0.0;
+
+            DragOver += delegate(object s, WpfDragEventArgs e)
+            {
+                if (!IsExternalDrag) return;
+                _extOutsideSince = DateTime.MaxValue;
+                HitTestCursor(WinForms.Cursor.Position);
+                e.Effects = e.Data.GetDataPresent(WpfDataFormats.FileDrop) ? WpfDragDropEffects.Move : WpfDragDropEffects.None;
+                e.Handled = true;
+            };
+            Drop += delegate(object s, WpfDragEventArgs e)
+            {
+                if (!IsExternalDrag) return;
+                DropOverlayMode curMode = Mode;
+                FolderMergeChoice ch = HitTestCursor(WinForms.Cursor.Position);
+                string dstId = !string.IsNullOrEmpty(ActiveTargetFolderId) ? ActiveTargetFolderId : RootTargetFolderId;
+                string dstNormalDir = ActiveTargetNormalDir;
+                FolderTileWindow tileRef = _anchorTile;
+                HideOverlay();
+
+                AppController.LastDragHandledInternally = true;
+                e.Effects = WpfDragDropEffects.None;
+                e.Handled = true;
+
+                string[] paths = e.Data.GetData(WpfDataFormats.FileDrop) as string[];
+                if (paths == null || paths.Length == 0) return;
+
+                if (curMode == DropOverlayMode.FilesOnly)
+                {
+                    bool changed = false;
+                    if (!string.IsNullOrEmpty(dstNormalDir) && Directory.Exists(dstNormalDir))
+                    {
+                        foreach (string p in paths)
+                        {
+                            if (!string.IsNullOrWhiteSpace(p) && DesktopVault.MovePathIntoNormalDir(dstNormalDir, p)) changed = true;
+                        }
+                    }
+                    else
+                    {
+                        FolderData dstFolder = AppController.Instance.GetFolderById(dstId);
+                        if (dstFolder != null)
+                        {
+                            foreach (string p in paths)
+                            {
+                                if (string.IsNullOrWhiteSpace(p)) continue;
+                                AppEntry added = DesktopVault.IngestPath(dstFolder, p);
+                                if (added != null) { dstFolder.Items.Add(added); changed = true; }
+                            }
+                        }
+                    }
+                    if (changed)
+                    {
+                        AppController.Instance.SaveConfigImmediate();
+                        if (!string.IsNullOrEmpty(dstId)) { AppController.Instance.RefreshTileById(dstId); AppController.Instance.RefreshOpenPopupById(dstId); }
+                        if (tileRef != null) { AppController.Instance.RefreshTileById(tileRef.FolderId); AppController.Instance.RefreshOpenPopupById(tileRef.FolderId); tileRef.PlayJelly(); }
+                    }
+                    return;
+                }
+
+                // ExternalFolder mode: must pick MergeFiles or NestFolder
+                if (ch == FolderMergeChoice.Cancel) return;
+                if (paths.Length != 1 || string.IsNullOrWhiteSpace(paths[0]) || !Directory.Exists(paths[0])) return;
+                string dirPath = paths[0].TrimEnd('\\');
+                if (string.Equals(dirPath, DesktopVault.VaultRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+
+                bool ok = false;
+                if (!string.IsNullOrEmpty(dstNormalDir) && Directory.Exists(dstNormalDir))
+                {
+                    if (ch == FolderMergeChoice.MergeFiles) ok = DesktopVault.MoveAllContentsIntoNormalDir(dirPath, dstNormalDir);
+                    else if (ch == FolderMergeChoice.NestFolder) ok = DesktopVault.MovePathIntoNormalDir(dstNormalDir, dirPath);
+                }
+                else
+                {
+                    FolderData dstFolder = AppController.Instance.GetFolderById(dstId);
+                    if (dstFolder != null)
+                    {
+                        if (ch == FolderMergeChoice.MergeFiles)
+                        {
+                            ok = DesktopVault.MoveAllContentsIntoFolder(dirPath, dstFolder);
+                        }
+                        else if (ch == FolderMergeChoice.NestFolder)
+                        {
+                            AppEntry added = DesktopVault.IngestPath(dstFolder, dirPath);
+                            if (added != null) { dstFolder.Items.Add(added); ok = true; }
+                        }
+                    }
+                }
+                if (ok)
+                {
+                    AppController.Instance.SaveConfigImmediate();
+                    if (!string.IsNullOrEmpty(dstId)) { AppController.Instance.RefreshTileById(dstId); AppController.Instance.RefreshOpenPopupById(dstId); }
+                    if (tileRef != null) { AppController.Instance.RefreshTileById(tileRef.FolderId); AppController.Instance.RefreshOpenPopupById(tileRef.FolderId); tileRef.PlayJelly(); }
+                }
+            };
         }
 
         private Border MakeZoneCard(string title, string sub, Transform tf)
@@ -3172,7 +3550,7 @@ namespace GlassFolders
             Border b = new Border
             {
                 Width = 128, Height = 64, CornerRadius = new CornerRadius(14),
-                Background = StyleUtil.MakeBrush("#101013", 0.95),
+                Background = StyleUtil.MakeBrush("#101013", 0.96),
                 BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.30),
                 BorderThickness = new Thickness(1.3),
                 Padding = new Thickness(8, 6, 8, 6),
@@ -3186,80 +3564,323 @@ namespace GlassFolders
             return b;
         }
 
-        public void ShowNearTile(FolderTileWindow targetTile)
+        private List<DropTargetChip> CollectInnerTargets(FolderData rootFolder, string excludeId, string excludeDirPath)
         {
-            if (targetTile == null) return;
+            List<DropTargetChip> list = new List<DropTargetChip>();
+            if (rootFolder == null || rootFolder.Items == null) return list;
+            string cleanExclDir = string.IsNullOrWhiteSpace(excludeDirPath) ? "" : excludeDirPath.TrimEnd('\\');
+
+            // BFS over both nested Super Folders AND stock Windows folders (up to 12 neat chips!)
+            Queue<Tuple<FolderData, int>> sfQueue = new Queue<Tuple<FolderData, int>>();
+            HashSet<string> seenIds = new HashSet<string>();
+            HashSet<string> seenDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            seenIds.Add(rootFolder.Id);
+            sfQueue.Enqueue(Tuple.Create(rootFolder, 0));
+
+            while (sfQueue.Count > 0 && list.Count < 12)
+            {
+                Tuple<FolderData, int> curPair = sfQueue.Dequeue();
+                FolderData cur = curPair.Item1;
+                int depth = curPair.Item2;
+                if (cur.Items == null) continue;
+
+                // 1) Nested Super Folders inside cur
+                foreach (AppEntry it in cur.Items)
+                {
+                    if (list.Count >= 12) break;
+                    if (!it.IsSubFolder || string.IsNullOrEmpty(it.SubFolderId)) continue;
+                    if (it.SubFolderId == excludeId || seenIds.Contains(it.SubFolderId)) continue;
+                    FolderData child = AppController.Instance.GetFolderById(it.SubFolderId);
+                    if (child == null) continue;
+                    seenIds.Add(child.Id);
+                    string childDir = DesktopVault.GetFolderStorageDir(child).TrimEnd('\\');
+                    seenDirs.Add(childDir);
+                    list.Add(new DropTargetChip
+                    {
+                        IsSuperFolder = true,
+                        FolderId = child.Id,
+                        DirPath = childDir,
+                        DisplayName = (depth > 0 ? "↳ " : "") + (child.Name ?? "SFolder"),
+                        Depth = depth + 1
+                    });
+                    if (depth < 3) sfQueue.Enqueue(Tuple.Create(child, depth + 1));
+                }
+
+                // 2) Stock Windows folders inside cur (and 1 level of normal subfolders inside them!)
+                foreach (AppEntry it in cur.Items)
+                {
+                    if (list.Count >= 12) break;
+                    if (it.IsSubFolder || it.IsUrl || string.IsNullOrWhiteSpace(it.Target)) continue;
+                    string cleanDir = it.Target.TrimEnd('\\');
+                    if (!Directory.Exists(cleanDir) || seenDirs.Contains(cleanDir)) continue;
+                    if (!string.IsNullOrEmpty(cleanExclDir) && (string.Equals(cleanDir, cleanExclDir, StringComparison.OrdinalIgnoreCase) || cleanDir.StartsWith(cleanExclDir + "\\", StringComparison.OrdinalIgnoreCase))) continue;
+                    seenDirs.Add(cleanDir);
+                    string dName = IOPath.GetFileName(cleanDir);
+                    if (string.IsNullOrEmpty(dName)) dName = it.Name;
+                    list.Add(new DropTargetChip
+                    {
+                        IsSuperFolder = false,
+                        FolderId = null,
+                        DirPath = cleanDir,
+                        DisplayName = (depth > 0 ? "↳ " : "") + dName,
+                        Depth = depth + 1
+                    });
+
+                    // Also include immediate stock subfolders inside this stock folder if room remains
+                    try
+                    {
+                        foreach (string subDir in Directory.GetDirectories(cleanDir))
+                        {
+                            if (list.Count >= 12) break;
+                            string cs = subDir.TrimEnd('\\');
+                            if (seenDirs.Contains(cs)) continue;
+                            FileAttributes fa = File.GetAttributes(cs);
+                            if ((fa & FileAttributes.Hidden) != 0 || (fa & FileAttributes.System) != 0) continue;
+                            seenDirs.Add(cs);
+                            list.Add(new DropTargetChip
+                            {
+                                IsSuperFolder = false,
+                                FolderId = null,
+                                DirPath = cs,
+                                DisplayName = "↳ " + IOPath.GetFileName(cs),
+                                Depth = depth + 2
+                            });
+                        }
+                    }
+                    catch { }
+                }
+            }
+            return list;
+        }
+
+        public bool ShowNearTile(FolderTileWindow targetTile, string excludeDraggingId, DropOverlayMode mode, string excludeDirPath)
+        {
+            if (targetTile == null) return false;
+            FolderData rootData = AppController.Instance.GetFolderById(targetTile.FolderId);
+            List<DropTargetChip> innerTargets = CollectInnerTargets(rootData, excludeDraggingId, excludeDirPath);
+
+            // In FilesOnly mode, ONLY show overlay when there is at least 1 inner folder to choose from!
+            if (mode == DropOverlayMode.FilesOnly && innerTargets.Count == 0)
+            {
+                HideOverlay();
+                return false;
+            }
+
+            _anchorTile = targetTile;
+            Mode = mode;
+            RootTargetFolderId = targetTile.FolderId;
+            ActiveTargetFolderId = targetTile.FolderId;
+            ActiveTargetNormalDir = null;
+            bool extDrag = (mode == DropOverlayMode.ExternalFolder || mode == DropOverlayMode.FilesOnly);
+            IsHitTestVisible = extDrag;
+            AllowDrop = extDrag;
+            _canvas.Background = extDrag ? StyleUtil.MakeBrush("#000000", 0.01) : WpfBrushes.Transparent;
+
+            bool showChoiceCards = (mode != DropOverlayMode.FilesOnly);
+            _cardMerge.Visibility = showChoiceCards ? Visibility.Visible : Visibility.Collapsed;
+            _cardNest.Visibility = showChoiceCards ? Visibility.Visible : Visibility.Collapsed;
+
+            foreach (DropTargetChip ci in _subChips) _canvas.Children.Remove(ci.ChipBorder);
+            _subChips.Clear();
+
             double dpiX = 1.0, dpiY = 1.0;
             PresentationSource psrc = PresentationSource.FromVisual(targetTile);
             if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
             double cx = targetTile.Left + targetTile.Width / 2.0;
             double cy = targetTile.Top + targetTile.Height / 2.0;
             WinForms.Screen scr = WinForms.Screen.FromPoint(new System.Drawing.Point((int)(cx * dpiX), (int)(cy * dpiY)));
-            double waL = scr.WorkingArea.Left / dpiX, waT = scr.WorkingArea.Top / dpiY;
-            double waR = scr.WorkingArea.Right / dpiX, waB = scr.WorkingArea.Bottom / dpiY;
+            _waL = scr.WorkingArea.Left / dpiX; _waT = scr.WorkingArea.Top / dpiY;
+            _waR = scr.WorkingArea.Right / dpiX; _waB = scr.WorkingArea.Bottom / dpiY;
+            _rootTileRect = new Rect(targetTile.Left, targetTile.Top, targetTile.Width, targetTile.Height);
+
+            // Multi-row chip layout (max 4 chips per row, neatly stacked above tile or below if near screen top!)
+            double chipH = 30.0, chipGapX = 6.0, chipGapY = 6.0;
+            int maxPerRow = 4;
+            int rowCount = innerTargets.Count > 0 ? (int)Math.Ceiling((double)innerTargets.Count / maxPerRow) : 0;
+            double totalChipsH = rowCount > 0 ? (rowCount * chipH + (rowCount - 1) * chipGapY) : 0;
+            bool chipsAbove = (targetTile.Top - totalChipsH - 14) >= (_waT + 12);
 
             double cardW = 128, cardH = 64, gap = 12;
-            bool canLeft = (targetTile.Left - gap - cardW) >= (waL + 6);
-            bool canRight = (targetTile.Left + targetTile.Width + gap + cardW) <= (waR - 6);
+            double minX = targetTile.Left - (showChoiceCards ? (gap + cardW + 14) : 14);
+            double maxX = targetTile.Left + targetTile.Width + (showChoiceCards ? (gap + cardW + 14) : 14);
+            double minY = targetTile.Top - 16;
+            double maxY = targetTile.Top + targetTile.Height + 16;
+
+            // Compute exact screen Rects for every chip across all rows
+            List<Rect> chipRects = new List<Rect>();
+            for (int r = 0; r < rowCount; r++)
+            {
+                int startI = r * maxPerRow;
+                int cnt = Math.Min(maxPerRow, innerTargets.Count - startI);
+                double rowW = 0;
+                double[] widths = new double[cnt];
+                for (int k = 0; k < cnt; k++)
+                {
+                    double w = Math.Max(82, Math.Min(138, 36 + (innerTargets[startI + k].DisplayName ?? "").Length * 7.0));
+                    widths[k] = w;
+                    rowW += w;
+                }
+                if (cnt > 1) rowW += (cnt - 1) * chipGapX;
+
+                double sidePad = showChoiceCards ? (cardW + gap + 10) : 12;
+                double rowX = Math.Max(_waL + sidePad, Math.Min(cx - rowW / 2.0, _waR - rowW - sidePad));
+                double rowY = chipsAbove
+                    ? (targetTile.Top - 12 - (r + 1) * chipH - r * chipGapY)
+                    : (targetTile.Top + targetTile.Height + 12 + r * (chipH + chipGapY));
+
+                double curX = rowX;
+                for (int k = 0; k < cnt; k++)
+                {
+                    Rect cr = new Rect(curX, rowY, widths[k], chipH);
+                    chipRects.Add(cr);
+                    minX = Math.Min(minX, cr.Left - (showChoiceCards ? (cardW + gap + 12) : 10));
+                    maxX = Math.Max(maxX, cr.Right + (showChoiceCards ? (cardW + gap + 12) : 10));
+                    minY = Math.Min(minY, cr.Top - (showChoiceCards ? (cardH / 2.0 + 10) : 10));
+                    maxY = Math.Max(maxY, cr.Bottom + (showChoiceCards ? (cardH / 2.0 + 10) : 10));
+                    curX += widths[k] + chipGapX;
+                }
+            }
+
+            minX = Math.Max(_waL, minX);
+            minY = Math.Max(_waT, minY);
+            maxX = Math.Min(_waR, maxX);
+            maxY = Math.Min(_waB, maxY);
+
+            _winMinX = minX; _winMinY = minY;
+            Left = minX; Top = minY;
+            Width = Math.Max(180, maxX - minX);
+            Height = Math.Max(110, maxY - minY);
+
+            for (int i = 0; i < innerTargets.Count; i++)
+            {
+                DropTargetChip item = innerTargets[i];
+                Rect cr = chipRects[i];
+                ScaleTransform sc = new ScaleTransform(0.75, 0.75);
+                string prefixIcon = item.IsSuperFolder ? "⊞ " : "📁 ";
+                Border chip = new Border
+                {
+                    Width = cr.Width, Height = cr.Height, CornerRadius = new CornerRadius(10),
+                    Background = StyleUtil.MakeBrush("#101013", 0.94),
+                    BorderBrush = StyleUtil.MakeBrush(item.IsSuperFolder ? "#FFFFFF" : "#D4D4D8", item.IsSuperFolder ? 0.30 : 0.24),
+                    BorderThickness = new Thickness(1.2),
+                    Padding = new Thickness(8, 0, 8, 0),
+                    RenderTransformOrigin = new WpfPoint(0.5, 0.5),
+                    RenderTransform = sc,
+                    Child = new TextBlock
+                    {
+                        Text = prefixIcon + item.DisplayName, FontSize = 11, FontWeight = FontWeights.SemiBold,
+                        Foreground = WpfBrushes.White, VerticalAlignment = WpfVerticalAlignment.Center,
+                        HorizontalAlignment = WpfHorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
+                    }
+                };
+                Canvas.SetLeft(chip, cr.Left - _winMinX);
+                Canvas.SetTop(chip, cr.Top - _winMinY);
+                Panel.SetZIndex(chip, 5);
+                _canvas.Children.Add(chip);
+                item.ChipBorder = chip;
+                item.Scale = sc;
+                item.ScreenRect = cr;
+                _subChips.Add(item);
+
+                BackEase ce = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.25 };
+                DoubleAnimation csx = new DoubleAnimation(0.65, 1.0, TimeSpan.FromMilliseconds(170 + Math.Min(i, 6) * 20)) { EasingFunction = ce };
+                DoubleAnimation csy = new DoubleAnimation(0.65, 1.0, TimeSpan.FromMilliseconds(170 + Math.Min(i, 6) * 20)) { EasingFunction = ce };
+                Timeline.SetDesiredFrameRate(csx, 120); Timeline.SetDesiredFrameRate(csy, 120);
+                sc.BeginAnimation(ScaleTransform.ScaleXProperty, csx);
+                sc.BeginAnimation(ScaleTransform.ScaleYProperty, csy);
+            }
+
+            HoveredChoice = FolderMergeChoice.Cancel;
+            UpdateHighlight(FolderMergeChoice.Cancel);
+            if (!IsVisible) Show();
+            BeginAnimation(Window.OpacityProperty, new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(140)));
+            if (showChoiceCards) PlaceAndAnimateChoiceCards(_rootTileRect);
+            else { _mergeRect = Rect.Empty; _nestRect = Rect.Empty; }
+
+            if (extDrag)
+            {
+                _extOutsideSince = DateTime.MaxValue;
+                _extLmbUpSince = DateTime.MaxValue;
+                if (_extWatchTimer == null)
+                {
+                    _extWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+                    _extWatchTimer.Tick += delegate
+                    {
+                        if (!IsExternalDrag || !IsVisible) { _extWatchTimer.Stop(); return; }
+                        bool lmb = (Win32Native.GetAsyncKeyState(0x01) & 0x8000) != 0;
+                        if (!lmb)
+                        {
+                            if (_extLmbUpSince == DateTime.MaxValue) _extLmbUpSince = DateTime.UtcNow;
+                            else if ((DateTime.UtcNow - _extLmbUpSince).TotalMilliseconds > 350) HideOverlay();
+                            return;
+                        }
+                        _extLmbUpSince = DateTime.MaxValue;
+                        System.Drawing.Point cp = WinForms.Cursor.Position;
+                        if (!IsCursorWithinZone(cp))
+                        {
+                            if (_extOutsideSince == DateTime.MaxValue) _extOutsideSince = DateTime.UtcNow;
+                            else if ((DateTime.UtcNow - _extOutsideSince).TotalMilliseconds > 350) HideOverlay();
+                        }
+                        else _extOutsideSince = DateTime.MaxValue;
+                    };
+                }
+                _extWatchTimer.Start();
+            }
+            return true;
+        }
+
+        private void PlaceAndAnimateChoiceCards(Rect anchor)
+        {
+            double cardW = 128, cardH = 64, gap = 12;
+            double acx = anchor.Left + anchor.Width / 2.0;
+            double acy = anchor.Top + anchor.Height / 2.0;
+            bool canLeft = (anchor.Left - gap - cardW) >= (_waL + 6);
+            bool canRight = (anchor.Left + anchor.Width + gap + cardW) <= (_waR - 6);
 
             double mx, my, nx, ny;
             if (canLeft && canRight)
             {
-                mx = targetTile.Left - gap - cardW;
-                my = cy - cardH / 2.0;
-                nx = targetTile.Left + targetTile.Width + gap;
-                ny = cy - cardH / 2.0;
+                mx = anchor.Left - gap - cardW;
+                my = acy - cardH / 2.0;
+                nx = anchor.Left + anchor.Width + gap;
+                ny = acy - cardH / 2.0;
             }
             else if (canRight)
             {
-                mx = targetTile.Left + targetTile.Width + gap;
-                my = Math.Max(waT + 6, cy - cardH - 4);
+                mx = anchor.Left + anchor.Width + gap;
+                my = Math.Max(_waT + 6, acy - cardH - 4);
                 nx = mx;
                 ny = my + cardH + 8;
             }
             else
             {
-                mx = targetTile.Left - gap - cardW;
-                my = Math.Max(waT + 6, cy - cardH - 4);
+                mx = anchor.Left - gap - cardW;
+                my = Math.Max(_waT + 6, acy - cardH - 4);
                 nx = mx;
                 ny = my + cardH + 8;
             }
 
-            my = Math.Max(waT + 6, Math.Min(my, waB - cardH - 6));
-            ny = Math.Max(waT + 6, Math.Min(ny, waB - cardH - 6));
+            my = Math.Max(_waT + 6, Math.Min(my, _waB - cardH - 6));
+            ny = Math.Max(_waT + 6, Math.Min(ny, _waB - cardH - 6));
 
-            double minX = Math.Min(targetTile.Left, Math.Min(mx, nx)) - 12;
-            double minY = Math.Min(targetTile.Top, Math.Min(my, ny)) - 12;
-            double maxX = Math.Max(targetTile.Left + targetTile.Width, Math.Max(mx + cardW, nx + cardW)) + 12;
-            double maxY = Math.Max(targetTile.Top + targetTile.Height, Math.Max(my + cardH, ny + cardH)) + 12;
-
-            Left = minX; Top = minY;
-            Width = maxX - minX;
-            Height = maxY - minY;
-
-            double locMx = mx - minX, locMy = my - minY;
-            double locNx = nx - minX, locNy = ny - minY;
-            Canvas.SetLeft(_cardMerge, locMx);
-            Canvas.SetTop(_cardMerge, locMy);
-            Canvas.SetLeft(_cardNest, locNx);
-            Canvas.SetTop(_cardNest, locNy);
+            Canvas.SetLeft(_cardMerge, mx - _winMinX);
+            Canvas.SetTop(_cardMerge, my - _winMinY);
+            Canvas.SetLeft(_cardNest, nx - _winMinX);
+            Canvas.SetTop(_cardNest, ny - _winMinY);
+            Panel.SetZIndex(_cardMerge, 20);
+            Panel.SetZIndex(_cardNest, 20);
 
             _mergeRect = new Rect(mx, my, cardW, cardH);
             _nestRect = new Rect(nx, ny, cardW, cardH);
 
-            HoveredChoice = FolderMergeChoice.Cancel;
-            UpdateHighlight(FolderMergeChoice.Cancel);
-            if (!IsVisible) Show();
-
-            double startMx = (cx - cardW / 2.0) - mx;
-            double startMy = (cy - cardH / 2.0) - my;
-            double startNx = (cx - cardW / 2.0) - nx;
-            double startNy = (cy - cardH / 2.0) - ny;
+            double startMx = (acx - cardW / 2.0) - mx;
+            double startMy = (acy - cardH / 2.0) - my;
+            double startNx = (acx - cardW / 2.0) - nx;
+            double startNy = (acy - cardH / 2.0) - ny;
 
             BackEase flyEase = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 };
             TimeSpan dur = TimeSpan.FromMilliseconds(210);
 
-            DoubleAnimation op = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(150));
             DoubleAnimation amx = new DoubleAnimation(startMx, 0.0, dur) { EasingFunction = flyEase };
             DoubleAnimation amy = new DoubleAnimation(startMy, 0.0, dur) { EasingFunction = flyEase };
             DoubleAnimation anx = new DoubleAnimation(startNx, 0.0, dur) { EasingFunction = flyEase };
@@ -3271,7 +3892,6 @@ namespace GlassFolders
             Timeline.SetDesiredFrameRate(amx, 120); Timeline.SetDesiredFrameRate(anx, 120);
             Timeline.SetDesiredFrameRate(smx, 120); Timeline.SetDesiredFrameRate(snx, 120);
 
-            BeginAnimation(Window.OpacityProperty, op);
             _trMerge.BeginAnimation(TranslateTransform.XProperty, amx);
             _trMerge.BeginAnimation(TranslateTransform.YProperty, amy);
             _trNest.BeginAnimation(TranslateTransform.XProperty, anx);
@@ -3282,6 +3902,27 @@ namespace GlassFolders
             _scNest.BeginAnimation(ScaleTransform.ScaleYProperty, sny);
         }
 
+        private void UpdateChipHighlights()
+        {
+            bool anyChipActive = (!string.IsNullOrEmpty(ActiveTargetNormalDir)) || (ActiveTargetFolderId != RootTargetFolderId);
+            foreach (DropTargetChip ci in _subChips)
+            {
+                bool active = ci.IsSuperFolder
+                    ? (string.IsNullOrEmpty(ActiveTargetNormalDir) && ci.FolderId == ActiveTargetFolderId)
+                    : (!string.IsNullOrEmpty(ActiveTargetNormalDir) && string.Equals(ci.DirPath, ActiveTargetNormalDir, StringComparison.OrdinalIgnoreCase));
+                ci.ChipBorder.Background = active ? StyleUtil.MakeBrush("#F4F4F5", 0.96) : StyleUtil.MakeBrush("#101013", 0.94);
+                ci.ChipBorder.BorderBrush = active ? WpfBrushes.White : StyleUtil.MakeBrush("#FFFFFF", 0.28);
+                ci.ChipBorder.Opacity = (anyChipActive && !active && Mode != DropOverlayMode.FilesOnly) ? 0.45 : 1.0;
+                Panel.SetZIndex(ci.ChipBorder, active ? 15 : 5);
+                TextBlock tb = ci.ChipBorder.Child as TextBlock;
+                if (tb != null) tb.Foreground = active ? StyleUtil.MakeBrush("#09090B", 1.0) : WpfBrushes.White;
+                DoubleAnimation sa = new DoubleAnimation(active ? 1.07 : 1.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+                Timeline.SetDesiredFrameRate(sa, 120);
+                ci.Scale.BeginAnimation(ScaleTransform.ScaleXProperty, sa);
+                ci.Scale.BeginAnimation(ScaleTransform.ScaleYProperty, sa);
+            }
+        }
+
         public bool IsCursorWithinZone(System.Drawing.Point screenPx)
         {
             if (!IsVisible) return false;
@@ -3290,7 +3931,7 @@ namespace GlassFolders
             if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
             double x = screenPx.X / dpiX;
             double y = screenPx.Y / dpiY;
-            return x >= (Left - 18) && x <= (Left + Width + 18) && y >= (Top - 18) && y <= (Top + Height + 18);
+            return x >= (Left - 24) && x <= (Left + Width + 24) && y >= (Top - 24) && y <= (Top + Height + 24);
         }
 
         public FolderMergeChoice HitTestCursor(System.Drawing.Point screenPx)
@@ -3301,11 +3942,49 @@ namespace GlassFolders
             if (psrc != null && psrc.CompositionTarget != null) { dpiX = psrc.CompositionTarget.TransformToDevice.M11; dpiY = psrc.CompositionTarget.TransformToDevice.M22; }
             double x = screenPx.X / dpiX;
             double y = screenPx.Y / dpiY;
+
+            bool showCards = (Mode != DropOverlayMode.FilesOnly);
             FolderMergeChoice hit = FolderMergeChoice.Cancel;
-            if (x >= _mergeRect.Left - 6 && x <= _mergeRect.Right + 6 && y >= _mergeRect.Top - 6 && y <= _mergeRect.Bottom + 6)
-                hit = FolderMergeChoice.MergeFiles;
-            else if (x >= _nestRect.Left - 6 && x <= _nestRect.Right + 6 && y >= _nestRect.Top - 6 && y <= _nestRect.Bottom + 6)
-                hit = FolderMergeChoice.NestFolder;
+            if (showCards)
+            {
+                if (x >= _mergeRect.Left - 8 && x <= _mergeRect.Right + 8 && y >= _mergeRect.Top - 8 && y <= _mergeRect.Bottom + 8)
+                    hit = FolderMergeChoice.MergeFiles;
+                else if (x >= _nestRect.Left - 8 && x <= _nestRect.Right + 8 && y >= _nestRect.Top - 8 && y <= _nestRect.Bottom + 8)
+                    hit = FolderMergeChoice.NestFolder;
+            }
+
+            if (hit == FolderMergeChoice.Cancel)
+            {
+                bool hoveredChip = false;
+                foreach (DropTargetChip ci in _subChips)
+                {
+                    if (x >= ci.ScreenRect.Left - 4 && x <= ci.ScreenRect.Right + 4 && y >= ci.ScreenRect.Top - 4 && y <= ci.ScreenRect.Bottom + 4)
+                    {
+                        hoveredChip = true;
+                        bool changed = ci.IsSuperFolder
+                            ? (!string.IsNullOrEmpty(ActiveTargetNormalDir) || ActiveTargetFolderId != ci.FolderId)
+                            : (!string.Equals(ActiveTargetNormalDir ?? "", ci.DirPath, StringComparison.OrdinalIgnoreCase));
+                        if (changed)
+                        {
+                            if (ci.IsSuperFolder) { ActiveTargetFolderId = ci.FolderId; ActiveTargetNormalDir = null; }
+                            else { ActiveTargetFolderId = null; ActiveTargetNormalDir = ci.DirPath; }
+                            UpdateChipHighlights();
+                            if (showCards) PlaceAndAnimateChoiceCards(ci.ScreenRect);
+                        }
+                        break;
+                    }
+                }
+                if (!hoveredChip && x >= _rootTileRect.Left - 4 && x <= _rootTileRect.Right + 4 && y >= _rootTileRect.Top - 4 && y <= _rootTileRect.Bottom + 4)
+                {
+                    if (!string.IsNullOrEmpty(ActiveTargetNormalDir) || ActiveTargetFolderId != RootTargetFolderId)
+                    {
+                        ActiveTargetFolderId = RootTargetFolderId;
+                        ActiveTargetNormalDir = null;
+                        UpdateChipHighlights();
+                        if (showCards) PlaceAndAnimateChoiceCards(_rootTileRect);
+                    }
+                }
+            }
 
             if (hit != HoveredChoice)
             {
@@ -3323,8 +4002,8 @@ namespace GlassFolders
 
         private void ApplyCardState(Border b, ScaleTransform sc, bool active)
         {
-            b.Background = StyleUtil.MakeBrush(active ? "#F4F4F5" : "#101013", active ? 0.98 : 0.95);
-            b.BorderBrush = StyleUtil.MakeBrush("#FFFFFF", active ? 1.0 : 0.30);
+            b.Background = active ? StyleUtil.MakeBrush("#F4F4F5", 0.96) : StyleUtil.MakeBrush("#101013", 0.96);
+            b.BorderBrush = active ? StyleUtil.MakeBrush("#FFFFFF", 1.0) : StyleUtil.MakeBrush("#FFFFFF", 0.30);
             StackPanel sp = b.Child as StackPanel;
             if (sp != null && sp.Children.Count >= 2)
             {
@@ -3333,65 +4012,21 @@ namespace GlassFolders
                 if (t1 != null) t1.Foreground = active ? StyleUtil.MakeBrush("#09090B", 1.0) : WpfBrushes.White;
                 if (t2 != null) t2.Foreground = active ? StyleUtil.MakeBrush("#3F3F46", 1.0) : StyleUtil.MakeBrush("#A1A1AA", 1.0);
             }
-            double s = active ? 1.09 : 1.0;
-            CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-            sc.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(s, TimeSpan.FromMilliseconds(110)) { EasingFunction = ease });
-            sc.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(s, TimeSpan.FromMilliseconds(110)) { EasingFunction = ease });
+            DoubleAnimation sa = new DoubleAnimation(active ? 1.09 : 1.0, TimeSpan.FromMilliseconds(120)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
+            Timeline.SetDesiredFrameRate(sa, 120);
+            sc.BeginAnimation(ScaleTransform.ScaleXProperty, sa);
+            sc.BeginAnimation(ScaleTransform.ScaleYProperty, sa);
         }
 
         public void HideOverlay()
         {
+            if (_extWatchTimer != null) _extWatchTimer.Stop();
+            Mode = DropOverlayMode.SuperFolder;
+            IsHitTestVisible = false;
+            AllowDrop = false;
             HoveredChoice = FolderMergeChoice.Cancel;
+            ActiveTargetNormalDir = null;
             if (IsVisible) Hide();
-        }
-    }
-
-    public class FolderMergeDialog : Window
-    {
-        public FolderMergeChoice Choice { get; private set; }
-
-        public FolderMergeDialog(string srcName, string dstName, int itemCount)
-        {
-            Choice = FolderMergeChoice.Cancel;
-            Width = 430; SizeToContent = SizeToContent.Height;
-            WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = WpfBrushes.Transparent;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; Topmost = true; FontFamily = StyleUtil.AppFont;
-
-            Border shell = new Border
-            {
-                CornerRadius = new CornerRadius(16), Background = StyleUtil.MakeBrush("#101013", 0.98),
-                BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.24), BorderThickness = new Thickness(1), Padding = new Thickness(22, 18, 22, 20)
-            };
-
-            StackPanel sp = new StackPanel();
-            sp.Children.Add(new TextBlock
-            {
-                Text = string.Format("«{0}» → «{1}»", srcName, dstName),
-                FontSize = 15.5, FontWeight = FontWeights.Bold, Foreground = WpfBrushes.White,
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8)
-            });
-            sp.Children.Add(new TextBlock
-            {
-                Text = string.Format("В перетаскиваемой папке элементов: {0}. Как объединить папки?", itemCount),
-                FontSize = 12.5, Foreground = StyleUtil.MakeBrush("#C4C4CC", 1.0),
-                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16)
-            });
-
-            Border btnMerge = StyleUtil.MakePillButton("💧 Перенести все файлы сюда и удалить старую папку", "#3A3A42", "#52525B", delegate { Choice = FolderMergeChoice.MergeFiles; Close(); });
-            btnMerge.Margin = new Thickness(0, 0, 0, 8); btnMerge.Padding = new Thickness(14, 10, 14, 10);
-            sp.Children.Add(btnMerge);
-
-            Border btnNest = StyleUtil.MakePillButton("📂 Вложить папку целиком внутрь", "#222228", "#34343C", delegate { Choice = FolderMergeChoice.NestFolder; Close(); });
-            btnNest.Margin = new Thickness(0, 0, 0, 8); btnNest.Padding = new Thickness(14, 10, 14, 10);
-            sp.Children.Add(btnNest);
-
-            Border btnCancel = StyleUtil.MakePillButton("Отмена", "#16161A", "#26262C", delegate { Choice = FolderMergeChoice.Cancel; Close(); });
-            btnCancel.Margin = new Thickness(0); btnCancel.Padding = new Thickness(14, 8, 14, 8);
-            sp.Children.Add(btnCancel);
-
-            shell.Child = sp;
-            Content = shell;
-            KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Escape) { Choice = FolderMergeChoice.Cancel; Close(); } };
         }
     }
 
@@ -3458,6 +4093,7 @@ namespace GlassFolders
         private readonly Dictionary<string, FolderTileWindow> _tiles = new Dictionary<string, FolderTileWindow>();
         public static bool LastDragHandledInternally;
         public static bool IsFileDragInProgress;
+        public static DateTime SuppressAutoCloseUntil = DateTime.MinValue;
         private readonly Dictionary<string, FolderPopupWindow> _openPopups = new Dictionary<string, FolderPopupWindow>();
         private FolderDropOverlayWindow _dropOverlay;
         private DispatcherTimer _desktopClickTimer;
@@ -3494,7 +4130,7 @@ namespace GlassFolders
             _desktopClickTimer.Tick += delegate
             {
                 if (_openPopups.Count == 0) { _desktopClickTimer.Stop(); _wasLmbDown = false; return; }
-                if (!IsFileDragInProgress && Win32Native.IsForegroundExternalApp())
+                if (!IsFileDragInProgress && DateTime.UtcNow > SuppressAutoCloseUntil && Win32Native.IsForegroundExternalApp())
                 {
                     CloseAllPopups();
                     return;
@@ -3637,8 +4273,17 @@ namespace GlassFolders
             AddNewFolder(null, snapped.X, snapped.Y);
         }
 
+        public void SetAllPopupsTopmost(bool topmost)
+        {
+            foreach (FolderPopupWindow pw in new List<FolderPopupWindow>(_openPopups.Values))
+            {
+                if (pw != null && pw.IsOpen) { try { pw.Topmost = topmost; } catch { } }
+            }
+        }
+
         public void NotifyDragStart()
         {
+            SetAllPopupsTopmost(false);
             if (_trashZone != null) _trashZone.ShowAtConfiguredPosition();
         }
 
@@ -3694,6 +4339,33 @@ namespace GlassFolders
             return null;
         }
 
+        public void ShowExternalFolderDropOverlay(FolderTileWindow tile, string draggedDirPath)
+        {
+            if (tile == null || _dropOverlay == null) return;
+            if (_dropOverlay.IsVisible && _dropOverlay.Mode == DropOverlayMode.ExternalFolder && _dropOverlay.RootTargetFolderId == tile.FolderId)
+            {
+                _dropOverlay.HitTestCursor(WinForms.Cursor.Position);
+                return;
+            }
+            _dropOverlay.ShowNearTile(tile, null, DropOverlayMode.ExternalFolder, draggedDirPath);
+        }
+
+        public void ShowExternalFilesDropOverlay(FolderTileWindow tile)
+        {
+            if (tile == null || _dropOverlay == null) return;
+            if (_dropOverlay.IsVisible && _dropOverlay.Mode == DropOverlayMode.FilesOnly && _dropOverlay.RootTargetFolderId == tile.FolderId)
+            {
+                _dropOverlay.HitTestCursor(WinForms.Cursor.Position);
+                return;
+            }
+            _dropOverlay.ShowNearTile(tile, null, DropOverlayMode.FilesOnly, null);
+        }
+
+        public void HideExternalFolderDropOverlay()
+        {
+            if (_dropOverlay != null && _dropOverlay.IsExternalDrag) _dropOverlay.HideOverlay();
+        }
+
         public void ClearMergeHover()
         {
             if (!string.IsNullOrEmpty(_hoveredMergeTargetId))
@@ -3731,7 +4403,7 @@ namespace GlassFolders
                 {
                     _hoveredMergeTargetId = hitId;
                     hit.SetDropTargetHighlight(true);
-                    if (_dropOverlay != null) _dropOverlay.ShowNearTile(hit);
+                    if (_dropOverlay != null) _dropOverlay.ShowNearTile(hit, draggingId, DropOverlayMode.SuperFolder, null);
                 }
             }
         }
@@ -3763,29 +4435,62 @@ namespace GlassFolders
                     }
                 }
             }
-            string activeTargetId = _hoveredMergeTargetId;
+            string activeTileId = _hoveredMergeTargetId;
+            string overlayDestFolderId = (_dropOverlay != null && !string.IsNullOrEmpty(_dropOverlay.ActiveTargetFolderId)) ? _dropOverlay.ActiveTargetFolderId : activeTileId;
+            string overlayDestNormalDir = (_dropOverlay != null) ? _dropOverlay.ActiveTargetNormalDir : null;
             FolderTileWindow targetTile = null;
-            if (overlayChoice != FolderMergeChoice.Cancel && !string.IsNullOrEmpty(activeTargetId))
+            if (!string.IsNullOrEmpty(activeTileId))
             {
-                _tiles.TryGetValue(activeTargetId, out targetTile);
+                _tiles.TryGetValue(activeTileId, out targetTile);
             }
             if (targetTile == null) targetTile = FindMergeTargetTile(draggingId);
             ClearMergeHover();
             if (targetTile == null) return false;
 
             FolderData srcFolder = GetFolderById(draggingId);
-            FolderData dstFolder = GetFolderById(targetTile.FolderId);
             FolderTileWindow srcTile;
-            if (srcFolder == null || dstFolder == null || !_tiles.TryGetValue(draggingId, out srcTile)) return false;
+            if (srcFolder == null || !_tiles.TryGetValue(draggingId, out srcTile)) return false;
 
-            FolderMergeChoice choice = overlayChoice;
-            if (choice == FolderMergeChoice.Cancel)
+            // Dropped Super Folder onto a stock Windows folder chip inside targetTile!
+            if (!string.IsNullOrEmpty(overlayDestNormalDir) && Directory.Exists(overlayDestNormalDir))
             {
-                FolderMergeDialog dlg = new FolderMergeDialog(srcFolder.Name, dstFolder.Name, srcFolder.Items.Count);
-                dlg.ShowDialog();
-                choice = dlg.Choice;
+                if (overlayChoice == FolderMergeChoice.Cancel)
+                {
+                    srcTile.Left = origLeft; srcTile.Top = origTop;
+                    srcFolder.X = origLeft; srcFolder.Y = origTop;
+                    return true;
+                }
+                ClosePopupIfShowing(srcFolder.Id);
+                ClosePopupIfShowing(targetTile.FolderId);
+                srcTile.PlayAbsorbInto(targetTile, delegate
+                {
+                    targetTile.PlayLiquidPulse();
+                    if (overlayChoice == FolderMergeChoice.MergeFiles)
+                    {
+                        string srcDir = DesktopVault.GetFolderStorageDir(srcFolder);
+                        DesktopVault.MoveAllContentsIntoNormalDir(srcDir, overlayDestNormalDir);
+                        RemoveFolderTreeFromConfig(srcFolder);
+                    }
+                    else if (overlayChoice == FolderMergeChoice.NestFolder)
+                    {
+                        DesktopVault.ConvertFolderTreeToNormalOnDisk(srcFolder, overlayDestNormalDir, Config.Folders);
+                        RemoveFolderTreeFromConfig(srcFolder);
+                    }
+                    SaveConfigImmediate();
+                    RefreshTileById(targetTile.FolderId);
+                    if (_settingsWindow != null) _settingsWindow.RefreshFolderSelector();
+                    UpdateTrayMenu();
+                    Win32Native.TrimMemory();
+                });
+                return true;
             }
-            if (choice == FolderMergeChoice.Cancel)
+
+            FolderData dstFolder = GetFolderById(!string.IsNullOrEmpty(overlayDestFolderId) ? overlayDestFolderId : targetTile.FolderId);
+            if (dstFolder == null) return false;
+
+            // If user did NOT choose either flyout card (or target is invalid) -> smoothly return folder to original position (no modal dialog!)
+            FolderMergeChoice choice = overlayChoice;
+            if (choice == FolderMergeChoice.Cancel || dstFolder.Id == srcFolder.Id || IsDescendantOf(dstFolder.Id, srcFolder.Id))
             {
                 srcTile.Left = origLeft;
                 srcTile.Top = origTop;
@@ -3795,6 +4500,7 @@ namespace GlassFolders
             }
             ClosePopupIfShowing(srcFolder.Id);
             ClosePopupIfShowing(dstFolder.Id);
+            ClosePopupIfShowing(targetTile.FolderId);
 
             // Play liquid droplet absorption animation!
             srcTile.PlayAbsorbInto(targetTile, delegate
@@ -3829,6 +4535,7 @@ namespace GlassFolders
 
                 SaveConfigImmediate();
                 RefreshTileById(dstFolder.Id);
+                RefreshTileById(targetTile.FolderId);
                 if (_settingsWindow != null) _settingsWindow.RefreshFolderSelector();
                 UpdateTrayMenu();
                 Win32Native.TrimMemory();
@@ -4756,7 +5463,7 @@ namespace GlassFolders
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == Win32Native.WM_WINDOWPOSCHANGING)
+            if (msg == Win32Native.WM_WINDOWPOSCHANGING && !_isDragging)
             {
                 Win32Native.WINDOWPOS wp = (Win32Native.WINDOWPOS)Marshal.PtrToStructure(lParam, typeof(Win32Native.WINDOWPOS));
                 wp.hwndInsertAfter = Win32Native.HWND_BOTTOM;
@@ -4859,6 +5566,8 @@ namespace GlassFolders
                     if (!_isDragging && Math.Sqrt(dx * dx + dy * dy) > 5.0)
                     {
                         _isDragging = true;
+                        Topmost = true;
+                        Win32Native.BringWindowTopmost(this);
                         _tileBorder.OpacityMask = null;
                         _tileClipHost.OpacityMask = null;
                         _tileStack.OpacityMask = null;
@@ -4923,6 +5632,9 @@ namespace GlassFolders
                 if (_isDragging)
                 {
                     _isDragging = false;
+                    Topmost = false;
+                    Win32Native.SendToDesktopLayer(this);
+                    AppController.Instance.SetAllPopupsTopmost(true);
                     if (AppController.Instance.NotifyDragEndAndCheckTrash(_folder.Id)) { AppController.Instance.ClearMergeHover(); return; }
                     if (AppController.Instance.CheckAndHandleFolderMergeDrop(_folder.Id, _startLeft, _startTop)) return;
                     WpfPoint safePos = AppController.Instance.ResolveNoOverlap(_folder.Id, Left, Top, Width, Height);
@@ -4941,6 +5653,21 @@ namespace GlassFolders
             _tileBorder.MouseRightButtonUp += delegate { ShowContextMenu(); };
         }
 
+        private bool IsSingleExternalNormalFolder(WpfDragEventArgs e)
+        {
+            try
+            {
+                if (!e.Data.GetDataPresent(WpfDataFormats.FileDrop)) return false;
+                string[] paths = e.Data.GetData(WpfDataFormats.FileDrop) as string[];
+                if (paths == null || paths.Length != 1 || string.IsNullOrWhiteSpace(paths[0])) return false;
+                string clean = paths[0].TrimEnd('\\');
+                if (!Directory.Exists(clean)) return false;
+                if (string.Equals(clean, DesktopVault.VaultRoot.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
+                return true;
+            }
+            catch { return false; }
+        }
+
         private void BindDragDrop()
         {
             DragOver += delegate(object s, WpfDragEventArgs e)
@@ -4948,6 +5675,15 @@ namespace GlassFolders
                 bool ok = e.Data.GetDataPresent(WpfDataFormats.FileDrop) || e.Data.GetDataPresent("SuperFolderDragId");
                 e.Effects = ok ? WpfDragDropEffects.Move : WpfDragDropEffects.None;
                 e.Handled = true;
+                if (IsSingleExternalNormalFolder(e))
+                {
+                    string[] ps = e.Data.GetData(WpfDataFormats.FileDrop) as string[];
+                    AppController.Instance.ShowExternalFolderDropOverlay(this, (ps != null && ps.Length > 0) ? ps[0] : null);
+                }
+                else if (e.Data.GetDataPresent(WpfDataFormats.FileDrop))
+                {
+                    AppController.Instance.ShowExternalFilesDropOverlay(this);
+                }
             };
             Drop += delegate(object s, WpfDragEventArgs e)
             {
@@ -4961,6 +5697,12 @@ namespace GlassFolders
                     {
                         PlayJelly();
                     }
+                    return;
+                }
+                if (IsSingleExternalNormalFolder(e))
+                {
+                    // Dropped on the tile itself without picking one of the flyout choices -> cancel cleanly!
+                    AppController.Instance.HideExternalFolderDropOverlay();
                     return;
                 }
                 string[] paths = e.Data.GetData(WpfDataFormats.FileDrop) as string[];
@@ -4998,49 +5740,87 @@ namespace GlassFolders
 
         private void ShowContextMenu()
         {
-            ContextMenu cm = new ContextMenu();
-            MenuItem mNew = new MenuItem { Header = "➕ Создать новую папку" };
+            ContextMenu cm = StyleUtil.CreateThemedContextMenu(_folder);
+            string dir = DesktopVault.EnsureFolderDirExists(_folder);
+
+            MenuItem mNew = new MenuItem { Header = "➕  Создать новую папку" };
             mNew.Click += delegate { AppController.Instance.CreateFolderAtMouseCursor(); };
             cm.Items.Add(mNew);
 
-            MenuItem mStyle = new MenuItem { Header = "🎨 Настроить эту папку" };
+            MenuItem mStyle = new MenuItem { Header = "🎨  Настроить эту папку" };
             mStyle.Click += delegate { AppController.Instance.OpenSettings(_folder.Id); };
             cm.Items.Add(mStyle);
 
-            MenuItem mLoc = new MenuItem { Header = "📂 Открыть расположение на диске" };
-            mLoc.Click += delegate
+            MenuItem mLoc = new MenuItem { Header = "📂  Открыть расположение на диске" };
+            mLoc.Click += delegate { try { Process.Start("explorer.exe", "\"" + dir + "\""); } catch { } };
+            cm.Items.Add(mLoc);
+
+            MenuItem mProps = new MenuItem { Header = "ℹ  Свойства папки" };
+            mProps.Click += delegate { Win32Native.ShowFileProperties(dir); };
+            cm.Items.Add(mProps);
+
+            cm.Items.Add(new Separator());
+
+            MenuItem mCopy = new MenuItem { Header = "📋  Копировать папку" };
+            mCopy.Click += delegate
             {
                 try
                 {
-                    string dir = DesktopVault.EnsureFolderDirExists(_folder);
-                    Process.Start("explorer.exe", "\"" + dir + "\"");
+                    StringCollection sc = new StringCollection(); sc.Add(dir);
+                    WpfDataObject dobj = new WpfDataObject(); dobj.SetFileDropList(sc);
+                    dobj.SetData("Preferred DropEffect", new MemoryStream(BitConverter.GetBytes(5)));
+                    System.Windows.Clipboard.SetDataObject(dobj, true);
                 }
                 catch { }
             };
-            cm.Items.Add(mLoc);
+            cm.Items.Add(mCopy);
 
-            MenuItem mProps = new MenuItem { Header = "ℹ Свойства папки" };
-            mProps.Click += delegate
+            MenuItem mZip = new MenuItem { Header = "🗜  Сжать в ZIP-архив (на стол)" };
+            mZip.Click += delegate
             {
-                string dir = DesktopVault.EnsureFolderDirExists(_folder);
-                Win32Native.ShowFileProperties(dir);
+                try
+                {
+                    string zipPath = DesktopVault.GetUniquePath(DesktopVault.DesktopDir, DesktopVault.SanitizeFolderName(_folder.Name) + ".zip", false);
+                    byte[] emptyZip = new byte[] { 80, 75, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+                    File.WriteAllBytes(zipPath, emptyZip);
+                    Thread t = new Thread(delegate()
+                    {
+                        try
+                        {
+                            Type shType = Type.GetTypeFromProgID("Shell.Application");
+                            if (shType == null) return;
+                            object sh = Activator.CreateInstance(shType);
+                            object zipNs = shType.InvokeMember("NameSpace", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { zipPath });
+                            if (zipNs != null) zipNs.GetType().InvokeMember("CopyHere", System.Reflection.BindingFlags.InvokeMethod, null, zipNs, new object[] { dir, 16 });
+                        }
+                        catch { }
+                    });
+                    t.SetApartmentState(ApartmentState.STA); t.IsBackground = true; t.Start();
+                }
+                catch { }
             };
-            cm.Items.Add(mProps);
+            cm.Items.Add(mZip);
 
-            MenuItem mNormal = new MenuItem { Header = "📁 Превратить в обычную папку" };
+            MenuItem mCopyPath = new MenuItem { Header = "🔗  Копировать как путь" };
+            mCopyPath.Click += delegate { try { System.Windows.Clipboard.SetText("\"" + dir + "\""); } catch { } };
+            cm.Items.Add(mCopyPath);
+
+            MenuItem mNormal = new MenuItem { Header = "📁  Превратить в обычную папку" };
             mNormal.Click += delegate { AppController.Instance.ConvertSuperFolderToNormal(_folder.Id); };
             cm.Items.Add(mNormal);
 
             cm.Items.Add(new Separator());
-            MenuItem mDel = new MenuItem { Header = "🗑 Удалить папку", StaysOpenOnClick = true };
+            MenuItem mDel = new MenuItem { Header = "🗑  Удалить папку", StaysOpenOnClick = true };
 
-            MenuItem mDelReturn = new MenuItem { Header = "↩ Удалить папку, файлы вернуть на стол" };
-            mDelReturn.Click += delegate { AppController.Instance.DeleteFolderWithChoice(_folder.Id, DeleteChoice.RestoreToDesktop); };
+            MenuItem mDelReturn = new MenuItem { Header = "↩  Удалить папку, файлы вернуть на стол" };
+            mDelReturn.Click += delegate { cm.IsOpen = false; AppController.Instance.DeleteFolderWithChoice(_folder.Id, DeleteChoice.RestoreToDesktop); };
             mDel.Items.Add(mDelReturn);
 
-            MenuItem mDelAll = new MenuItem { Header = "❌ Удалить папку вместе с файлами" };
-            mDelAll.Click += delegate { AppController.Instance.DeleteFolderWithChoice(_folder.Id, DeleteChoice.DeleteEverything); };
+            MenuItem mDelAll = new MenuItem { Header = "❌  Удалить папку вместе с файлами" };
+            mDelAll.Click += delegate { cm.IsOpen = false; AppController.Instance.DeleteFolderWithChoice(_folder.Id, DeleteChoice.DeleteEverything); };
             mDel.Items.Add(mDelAll);
+
+            StyleUtil.AttachSubmenuGraceTimer(cm, mDel, 1000);
 
             cm.Items.Add(mDel);
             cm.IsOpen = true;
@@ -5487,9 +6267,11 @@ namespace GlassFolders
             _addBar.Child = addStack;
             dock.Children.Add(_addBar);
 
-            ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(8, 8, 4, 10) };
-            _appsPanel = new WrapPanel();
+            ScrollViewer scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(8, 8, 4, 10), Background = WpfBrushes.Transparent };
+            _appsPanel = new WrapPanel { Background = WpfBrushes.Transparent };
             scroll.Content = _appsPanel;
+            scroll.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { ClearSelection(); Focusable = true; Focus(); };
+            scroll.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (CurrentFolder != null) ShowPaneBackgroundMenu(CurrentFolder); };
             dock.Children.Add(scroll);
 
             _splitGrid = new Grid();
@@ -5581,9 +6363,11 @@ namespace GlassFolders
             _subHeaderBorder.Child = shd;
             _subPane.Children.Add(_subHeaderBorder);
 
-            ScrollViewer subScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(8, 8, 4, 10) };
-            _subAppsPanel = new WrapPanel();
+            ScrollViewer subScroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Padding = new Thickness(8, 8, 4, 10), Background = WpfBrushes.Transparent };
+            _subAppsPanel = new WrapPanel { Background = WpfBrushes.Transparent };
             subScroll.Content = _subAppsPanel;
+            subScroll.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { ClearSelection(); Focusable = true; Focus(); };
+            subScroll.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (_openSubFolder != null) ShowPaneBackgroundMenu(_openSubFolder); };
             _subPane.Children.Add(subScroll);
 
             Grid.SetColumn(_subPane, 2);
@@ -5593,6 +6377,20 @@ namespace GlassFolders
             _card.Child = cardLayers;
             Content = _card;
 
+            DragEnter += delegate(object s, WpfDragEventArgs e)
+            {
+                if (e.Data.GetDataPresent(WpfDataFormats.FileDrop) || e.Data.GetDataPresent("SuperFolderDragId"))
+                {
+                    Topmost = false;
+                    _card.BorderBrush = WpfBrushes.White;
+                    _card.BorderThickness = new Thickness(1.8);
+                }
+            };
+            DragLeave += delegate
+            {
+                Topmost = true;
+                RestoreCardBorderVisual();
+            };
             DragOver += delegate(object s, WpfDragEventArgs e)
             {
                 bool ok = e.Data.GetDataPresent(WpfDataFormats.FileDrop) || e.Data.GetDataPresent("SuperFolderDragId");
@@ -5601,6 +6399,8 @@ namespace GlassFolders
             };
             Drop += delegate(object s, WpfDragEventArgs e)
             {
+                Topmost = true;
+                RestoreCardBorderVisual();
                 AppController.LastDragHandledInternally = true;
                 e.Effects = WpfDragDropEffects.None;
                 e.Handled = true;
@@ -5642,8 +6442,68 @@ namespace GlassFolders
                 }
             };
 
+            Activated += delegate { if (IsOpen && !Topmost) Topmost = true; };
             Deactivated += delegate { CommitRename(); CommitSubRename(); };
-            KeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e) { if (e.Key == Key.Escape && IsOpen) CloseSmoothly(); };
+            PreviewKeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
+            {
+                if (!IsOpen) return;
+                if (Keyboard.FocusedElement is TextBox) return;
+                ModifierKeys mods = Keyboard.Modifiers;
+                if (e.Key == Key.Escape)
+                {
+                    if (_selectedEntries.Count > 0) { ClearSelection(); e.Handled = true; return; }
+                    CloseSmoothly();
+                    e.Handled = true;
+                    return;
+                }
+                if ((mods & ModifierKeys.Control) != 0 && (mods & ModifierKeys.Shift) != 0 && e.Key == Key.C)
+                {
+                    if (_selectedEntries.Count > 0) { CopySelectedPathsToClipboard(); e.Handled = true; }
+                    return;
+                }
+                if ((mods & ModifierKeys.Control) != 0 && e.Key == Key.C)
+                {
+                    if (_selectedEntries.Count > 0) { PutSelectedFilesOnClipboard(false); e.Handled = true; }
+                    return;
+                }
+                if ((mods & ModifierKeys.Control) != 0 && e.Key == Key.X)
+                {
+                    if (_selectedEntries.Count > 0) { PutSelectedFilesOnClipboard(true); e.Handled = true; }
+                    return;
+                }
+                if ((mods & ModifierKeys.Control) != 0 && e.Key == Key.V)
+                {
+                    FolderData dst = (_selectedOwnerFolder != null) ? _selectedOwnerFolder : CurrentFolder;
+                    if (dst != null) { PasteFilesFromClipboard(dst); e.Handled = true; }
+                    return;
+                }
+                if (e.Key == Key.F2 && _selectedEntries.Count == 1)
+                {
+                    AppEntry single = _selectedEntries.First();
+                    StartInlineRename(single, _selectedOwnerFolder ?? CurrentFolder);
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Delete && _selectedEntries.Count > 0)
+                {
+                    DeleteSelectedEntriesToRecycleBin();
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.System && e.SystemKey == Key.Enter && (mods & ModifierKeys.Alt) != 0 && _selectedEntries.Count == 1)
+                {
+                    ShowPropertiesForEntry(_selectedEntries.First());
+                    e.Handled = true;
+                    return;
+                }
+                if (e.Key == Key.Enter && _selectedEntries.Count == 1)
+                {
+                    AppEntry single = _selectedEntries.First();
+                    if (single.IsSubFolder) ToggleSubFolderPane(single.SubFolderId);
+                    else LaunchEntry(single);
+                    e.Handled = true;
+                }
+            };
         }
 
         private bool IsCursorInsideWindow(Window w, double pad)
@@ -5674,6 +6534,13 @@ namespace GlassFolders
         }
 
         private bool _suppressRename;
+        private readonly HashSet<AppEntry> _selectedEntries = new HashSet<AppEntry>();
+        private FolderData _selectedOwnerFolder;
+        private readonly Dictionary<AppEntry, Border> _entryCardBgs = new Dictionary<AppEntry, Border>();
+        private readonly Dictionary<AppEntry, Border> _entryIconBoxes = new Dictionary<AppEntry, Border>();
+        private readonly Dictionary<AppEntry, TextBlock> _entryLabels = new Dictionary<AppEntry, TextBlock>();
+        private readonly Dictionary<AppEntry, TextBox> _entryEditBoxes = new Dictionary<AppEntry, TextBox>();
+        private AppEntry _inlineRenamingEntry;
 
         private void CommitRename()
         {
@@ -5974,6 +6841,13 @@ namespace GlassFolders
             _countBadge.Foreground = StyleUtil.MakeBrush(textHex, 0.72);
 
             _appsPanel.Children.Clear();
+            foreach (AppEntry k in new List<AppEntry>(_entryCardBgs.Keys))
+            {
+                if (CurrentFolder != null && CurrentFolder.Items.Contains(k))
+                {
+                    _entryCardBgs.Remove(k); _entryIconBoxes.Remove(k); _entryLabels.Remove(k); _entryEditBoxes.Remove(k);
+                }
+            }
             double iconSize = Math.Max(30, Math.Min(50, gs.IconSize));
             double cardW = iconSize + 36;
 
@@ -6039,37 +6913,68 @@ namespace GlassFolders
                 sp.Children.Add(iconBox);
                 sp.Children.Add(lbl);
                 bg.Child = sp;
+                TextBox inlineEdit = CreateInlineEditBox(captured, CurrentFolder, textHex, cellTint, isLightPop, lbl);
+                sp.Children.Add(inlineEdit);
                 card.Children.Add(bg);
-
-                Border delBtn = StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, captured.IsSubFolder ? "Вытащить папку на стол" : (captured.StoredInVault ? "Вернуть на стол" : "Убрать"), 18, "#EF4444", delegate
-                {
-                    if (captured.IsSubFolder)
-                    {
-                        if (_openSubFolder != null && _openSubFolder.Id == captured.SubFolderId) CloseSubFolderPane();
-                        AppController.Instance.UnnestFolderToDesktop(CurrentFolder, captured);
-                        RefreshCurrentView();
-                    }
-                    else RemoveEntry(captured);
-                });
-                delBtn.HorizontalAlignment = WpfHorizontalAlignment.Right; delBtn.VerticalAlignment = WpfVerticalAlignment.Top; delBtn.Margin = new Thickness(0, 2, 2, 0); delBtn.Visibility = Visibility.Collapsed;
-                card.Children.Add(delBtn);
+                _entryCardBgs[captured] = bg; _entryIconBoxes[captured] = iconBox; _entryLabels[captured] = lbl; _entryEditBoxes[captured] = inlineEdit;
 
                 bool itemMouseDown = false;
                 bool itemDragged = false;
                 bool itemReordering = false;
                 bool orderChanged = false;
+                int hoverFolderSlotIdx = -1;
+                DateTime hoverFolderSince = DateTime.MaxValue;
                 WpfPoint itemDownPt = new WpfPoint(0, 0);
                 WpfPoint dragAnchorPanel = new WpfPoint(0, 0);
 
                 Action finishReorder = delegate
                 {
                     if (!itemReordering) return;
+                    int dropIntoIdx = hoverFolderSlotIdx;
+                    hoverFolderSlotIdx = -1;
+                    hoverFolderSince = DateTime.MaxValue;
                     itemReordering = false;
                     itemMouseDown = false;
                     itemDragged = false;
                     if (card.IsMouseCaptured) card.ReleaseMouseCapture();
                     Panel.SetZIndex(card, 0);
                     card.Opacity = 1.0;
+                    if (dropIntoIdx >= 0 && CurrentFolder != null && dropIntoIdx < CurrentFolder.Items.Count && !captured.IsSubFolder && !captured.IsUrl)
+                    {
+                        AppEntry dstItem = CurrentFolder.Items[dropIntoIdx];
+                        if (dstItem != null && dstItem != captured)
+                        {
+                            if (dstItem.IsSubFolder)
+                            {
+                                FolderData dstSub = AppController.Instance.GetFolderById(dstItem.SubFolderId);
+                                if (dstSub != null)
+                                {
+                                    AppEntry moved = DesktopVault.IngestPath(dstSub, captured.Target);
+                                    if (moved != null)
+                                    {
+                                        dstSub.Items.Add(moved);
+                                        AppController.Instance.SaveConfigImmediate();
+                                        RefreshCurrentView();
+                                        RefreshSubPaneIfOpen();
+                                        AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                                        AppController.Instance.RefreshTileById(dstSub.Id);
+                                        return;
+                                    }
+                                }
+                            }
+                            else if (!dstItem.IsUrl && !string.IsNullOrWhiteSpace(dstItem.Target) && Directory.Exists(dstItem.Target))
+                            {
+                                if (DesktopVault.MovePathIntoNormalDir(dstItem.Target, captured.Target))
+                                {
+                                    AppController.Instance.SaveConfigImmediate();
+                                    RefreshCurrentView();
+                                    RefreshSubPaneIfOpen();
+                                    AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                                    return;
+                                }
+                            }
+                        }
+                    }
 
                     CubicEase ease = new CubicEase { EasingMode = EasingMode.EaseOut };
                     DoubleAnimation ax = new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(150)) { EasingFunction = ease };
@@ -6112,6 +7017,9 @@ namespace GlassFolders
                         e.Handled = true;
                         return;
                     }
+                    if (_inlineRenamingEntry == captured) return;
+                    e.Handled = true;
+                    SelectEntryOnClick(captured, CurrentFolder);
                     itemMouseDown = true;
                     itemDragged = false;
                     itemReordering = false;
@@ -6196,6 +7104,29 @@ namespace GlassFolders
 
                         if (targetIdx >= 0 && targetIdx != curIdx)
                         {
+                            AppEntry targetEntry = CurrentFolder.Items[targetIdx];
+                            bool isTargetFolder = (targetEntry != null) && (targetEntry.IsSubFolder || (!targetEntry.IsUrl && !string.IsNullOrWhiteSpace(targetEntry.Target) && Directory.Exists(targetEntry.Target)));
+                            if (isTargetFolder)
+                            {
+                                if (hoverFolderSlotIdx != targetIdx)
+                                {
+                                    hoverFolderSlotIdx = targetIdx;
+                                    hoverFolderSince = DateTime.UtcNow;
+                                    return;
+                                }
+                                if ((DateTime.UtcNow - hoverFolderSince).TotalMilliseconds < 1500.0)
+                                {
+                                    return;
+                                }
+                                hoverFolderSlotIdx = -1;
+                                hoverFolderSince = DateTime.MaxValue;
+                            }
+                            else
+                            {
+                                hoverFolderSlotIdx = -1;
+                                hoverFolderSince = DateTime.MaxValue;
+                            }
+
                             // FLIP step 1: capture visual positions before move
                             Dictionary<FrameworkElement, WpfPoint> oldVis = new Dictionary<FrameworkElement, WpfPoint>();
                             for (int idx = 0; idx < itemCount; idx++)
@@ -6267,7 +7198,6 @@ namespace GlassFolders
                         {
                             itemReordering = true;
                             itemMouseDown = false;
-                            delBtn.Visibility = Visibility.Collapsed;
                             Panel.SetZIndex(card, 999);
                             card.Opacity = 0.92;
                             DoubleAnimation up = new DoubleAnimation(1.08, TimeSpan.FromMilliseconds(110)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
@@ -6301,13 +7231,8 @@ namespace GlassFolders
                 card.MouseLeftButtonUp += delegate
                 {
                     if (itemReordering) { finishReorder(); return; }
-                    bool wasClick = itemMouseDown && !itemDragged;
                     itemMouseDown = false;
                     itemDragged = false;
-                    if (wasClick && captured.IsSubFolder)
-                    {
-                        ToggleSubFolderPane(captured.SubFolderId);
-                    }
                 };
                 card.LostMouseCapture += delegate
                 {
@@ -6319,7 +7244,6 @@ namespace GlassFolders
                     if (itemReordering) return;
                     bg.Background = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.13 : 0.12);
                     iconBox.BorderBrush = StyleUtil.MakeBrush(accentHex, 0.90);
-                    delBtn.Visibility = Visibility.Visible;
                     if (gs.IconHoverZoom)
                     {
                         DoubleAnimation z = new DoubleAnimation(1.08, TimeSpan.FromMilliseconds(130)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
@@ -6331,9 +7255,7 @@ namespace GlassFolders
                 {
                     if (itemReordering) return;
                     itemMouseDown = false;
-                    bg.Background = WpfBrushes.Transparent;
-                    iconBox.BorderBrush = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.18 : 0.14);
-                    delBtn.Visibility = Visibility.Collapsed;
+                    ApplySelectionStyleToCard(captured, bg, iconBox, cellTint, isLightPop);
                     if (gs.IconHoverZoom)
                     {
                         DoubleAnimation z = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
@@ -6341,7 +7263,13 @@ namespace GlassFolders
                         itemScale.BeginAnimation(ScaleTransform.ScaleXProperty, z); itemScale.BeginAnimation(ScaleTransform.ScaleYProperty, z);
                     }
                 };
-                card.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; ShowItemMenu(captured); };
+                ApplySelectionStyleToCard(captured, bg, iconBox, cellTint, isLightPop);
+                card.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e)
+                {
+                    e.Handled = true;
+                    if (!_selectedEntries.Contains(captured)) SelectSingleEntry(captured, CurrentFolder);
+                    ShowItemMenu(captured, CurrentFolder);
+                };
                 if (captured.IsSubFolder || (!captured.IsUrl && !string.IsNullOrWhiteSpace(captured.Target) && Directory.Exists(captured.Target)))
                 {
                     AttachFolderCardDropHandlers(card, bg, iconBox, captured, accentHex, cellTint, isLightPop);
@@ -6563,14 +7491,18 @@ namespace GlassFolders
             System.Drawing.Point startPt = WinForms.Cursor.Position;
             _subDragGhost.Left = (startPt.X / dpiX) - 45;
             _subDragGhost.Top = (startPt.Y / dpiY) - 36;
+            _subDragGhost.SourceInitialized += delegate { Win32Native.MakeWindowClickThrough(_subDragGhost); };
             _subDragGhost.Show();
+            Win32Native.MakeWindowClickThrough(_subDragGhost);
 
             FolderData capOwner = ownerFolder;
             AppEntry capEntry = subEntry;
             string capSubId = subEntry.SubFolderId;
 
-            _subDragTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(10) };
-            _subDragTimer.Tick += delegate
+            int ghostOffX = (int)Math.Round(45 * dpiX);
+            int ghostOffY = (int)Math.Round(36 * dpiY);
+            EventHandler renderHandler = null;
+            renderHandler = delegate
             {
                 System.Drawing.Point curPt = WinForms.Cursor.Position;
                 bool lmbDown = (Win32Native.GetAsyncKeyState(0x01) & 0x8000) != 0;
@@ -6578,15 +7510,12 @@ namespace GlassFolders
                 {
                     if (_subDragGhost != null)
                     {
-                        _subDragGhost.Left = (curPt.X / dpiX) - 45;
-                        _subDragGhost.Top = (curPt.Y / dpiY) - 36;
+                        Win32Native.MoveWindowTopmostPx(_subDragGhost, curPt.X - ghostOffX, curPt.Y - ghostOffY);
                     }
                     return;
                 }
 
-                // Left mouse button RELEASED -> drop cleanly at the EXACT target under cursor!
-                _subDragTimer.Stop();
-                _subDragTimer = null;
+                CompositionTarget.Rendering -= renderHandler;
                 if (_subDragGhost != null) { try { _subDragGhost.Close(); } catch { } _subDragGhost = null; }
                 AppController.IsFileDragInProgress = false;
 
@@ -6623,7 +7552,7 @@ namespace GlassFolders
                 }
                 catch { }
             };
-            _subDragTimer.Start();
+            CompositionTarget.Rendering += renderHandler;
         }
 
         private void RunOutgoingFileDrag(FrameworkElement dragSource, FolderData ownerFolder, AppEntry entry, bool fromSubPane)
@@ -6644,7 +7573,62 @@ namespace GlassFolders
                 }
                 catch { }
 
-                WpfDragDropEffects res = DragDrop.DoDragDrop(dragSource, data, WpfDragDropEffects.Move | WpfDragDropEffects.Copy);
+                Window fileGhost = null;
+                EventHandler fileGhostRender = null;
+                try
+                {
+                    double gdpiX = 1.0, gdpiY = 1.0;
+                    Win32Native.GetDesktopDpiScale(out gdpiX, out gdpiY);
+                    ImageSource fIco = Win32Native.GetIconForTarget(entry.Target, entry.IsUrl);
+                    Border gBox = new Border
+                    {
+                        Width = 54, Height = 54, CornerRadius = new CornerRadius(13),
+                        Background = StyleUtil.MakeBrush("#141418", 0.90),
+                        BorderBrush = StyleUtil.MakeBrush("#FFFFFF", 0.45),
+                        BorderThickness = new Thickness(1.2),
+                        Child = fIco != null
+                            ? (UIElement)new System.Windows.Controls.Image { Source = fIco, Width = 36, Height = 36, Stretch = Stretch.Uniform }
+                            : (UIElement)new TextBlock { Text = entry.IsDirectory ? "📁" : "📄", FontSize = 24, HorizontalAlignment = WpfHorizontalAlignment.Center, VerticalAlignment = WpfVerticalAlignment.Center }
+                    };
+                    StackPanel gSp = new StackPanel { Orientation = WpfOrientation.Vertical };
+                    gSp.Children.Add(gBox);
+                    gSp.Children.Add(new TextBlock { Text = entry.Name, Foreground = WpfBrushes.White, FontSize = 10.5, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, MaxWidth = 82, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) });
+                    fileGhost = new Window
+                    {
+                        WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = WpfBrushes.Transparent,
+                        ShowInTaskbar = false, Topmost = true, IsHitTestVisible = false, ShowActivated = false,
+                        Width = 86, Height = 80, Content = gSp, Opacity = 0.92
+                    };
+                    System.Drawing.Point sp0 = WinForms.Cursor.Position;
+                    int gox = (int)Math.Round(43 * gdpiX), goy = (int)Math.Round(30 * gdpiY);
+                    fileGhost.Left = (sp0.X - gox) / gdpiX;
+                    fileGhost.Top = (sp0.Y - goy) / gdpiY;
+                    fileGhost.SourceInitialized += delegate { Win32Native.MakeWindowClickThrough(fileGhost); };
+                    fileGhost.Show();
+                    Win32Native.MakeWindowClickThrough(fileGhost);
+                    fileGhostRender = delegate
+                    {
+                        if (fileGhost != null && fileGhost.IsVisible)
+                        {
+                            System.Drawing.Point cp = WinForms.Cursor.Position;
+                            Win32Native.MoveWindowTopmostPx(fileGhost, cp.X - gox, cp.Y - goy);
+                        }
+                    };
+                    CompositionTarget.Rendering += fileGhostRender;
+                }
+                catch { }
+
+                Dictionary<string, System.Drawing.Point> deskSnapBefore = Win32Native.SnapshotDesktopRawPositions();
+                WpfDragDropEffects res = WpfDragDropEffects.None;
+                try
+                {
+                    res = DragDrop.DoDragDrop(dragSource, data, WpfDragDropEffects.Move | WpfDragDropEffects.Copy);
+                }
+                finally
+                {
+                    if (fileGhostRender != null) CompositionTarget.Rendering -= fileGhostRender;
+                    if (fileGhost != null) { try { fileGhost.Close(); } catch { } }
+                }
 
                 if (AppController.LastDragHandledInternally)
                 {
@@ -6664,6 +7648,20 @@ namespace GlassFolders
                 // Did Windows Explorer already move the file on disk (e.g., into a normal folder or Desktop)?
                 if (!File.Exists(entry.Target) && !Directory.Exists(entry.Target))
                 {
+                    System.Drawing.Point dropPt = WinForms.Cursor.Position;
+                    if (deskSnapBefore != null && Win32Native.IsPointOnDesktopWallpaper(dropPt))
+                    {
+                        double dpiX, dpiY;
+                        Win32Native.GetDesktopDpiScale(out dpiX, out dpiY);
+                        System.Drawing.Point exactCellTopLeft = new System.Drawing.Point(
+                            Math.Max(0, dropPt.X - (int)Math.Round(34 * dpiX)),
+                            Math.Max(0, dropPt.Y - (int)Math.Round(38 * dpiY)));
+                        Dictionary<string, System.Drawing.Point> prefPos = new Dictionary<string, System.Drawing.Point>(StringComparer.OrdinalIgnoreCase);
+                        if (!string.IsNullOrEmpty(entry.Name)) prefPos[entry.Name] = exactCellTopLeft;
+                        string fn = IOPath.GetFileName((entry.Target ?? "").TrimEnd('\\'));
+                        if (!string.IsNullOrEmpty(fn)) prefPos[fn] = exactCellTopLeft;
+                        ThreadPool.QueueUserWorkItem(delegate { Win32Native.PreserveAndRestoreDesktopIcons(deskSnapBefore, prefPos, 1); });
+                    }
                     ownerFolder.Items.Remove(entry);
                     AppController.Instance.SaveConfigImmediate();
                     AppController.Instance.RefreshTileById(ownerFolder.Id);
@@ -6855,33 +7853,14 @@ namespace GlassFolders
                     TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
                     TextTrimming = TextTrimming.CharacterEllipsis, MaxHeight = 30, Margin = new Thickness(0, 5, 0, 0)
                 };
-                sp.Children.Add(iconBox); sp.Children.Add(lbl); bg.Child = sp; card.Children.Add(bg);
-
-                Border delBtn = StyleUtil.MakeVectorIconButton(StyleUtil.CloseSvg, captured.IsSubFolder ? "Вытащить папку на стол" : "Вернуть на стол", 18, "#EF4444", delegate
-                {
-                    if (captured.IsSubFolder)
-                    {
-                        AppController.Instance.UnnestFolderToDesktop(_openSubFolder, captured);
-                    }
-                    else
-                    {
-                        DesktopVault.RestoreEntryToDesktop(captured);
-                        _openSubFolder.Items.Remove(captured);
-                        AppController.Instance.SaveConfig();
-                    }
-                    RefreshSubPaneView();
-                    RefreshCurrentView();
-                    if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
-                });
-                delBtn.HorizontalAlignment = WpfHorizontalAlignment.Right; delBtn.VerticalAlignment = WpfVerticalAlignment.Top;
-                delBtn.Margin = new Thickness(0, 2, 2, 0); delBtn.Visibility = Visibility.Collapsed;
-                card.Children.Add(delBtn);
+                TextBox inlineEdit = CreateInlineEditBox(captured, _openSubFolder, textHex, cellTint, isLightPop, lbl);
+                sp.Children.Add(iconBox); sp.Children.Add(lbl); sp.Children.Add(inlineEdit); bg.Child = sp; card.Children.Add(bg);
+                _entryCardBgs[captured] = bg; _entryIconBoxes[captured] = iconBox; _entryLabels[captured] = lbl; _entryEditBoxes[captured] = inlineEdit;
 
                 card.MouseEnter += delegate
                 {
                     bg.Background = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.13 : 0.12);
                     iconBox.BorderBrush = StyleUtil.MakeBrush(accentHex, 0.90);
-                    delBtn.Visibility = Visibility.Visible;
                     if (gs.IconHoverZoom)
                     {
                         DoubleAnimation z = new DoubleAnimation(1.08, TimeSpan.FromMilliseconds(130)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
@@ -6891,9 +7870,7 @@ namespace GlassFolders
                 };
                 card.MouseLeave += delegate
                 {
-                    bg.Background = WpfBrushes.Transparent;
-                    iconBox.BorderBrush = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.18 : 0.14);
-                    delBtn.Visibility = Visibility.Collapsed;
+                    ApplySelectionStyleToCard(captured, bg, iconBox, cellTint, isLightPop);
                     if (gs.IconHoverZoom)
                     {
                         DoubleAnimation z = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(130)) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
@@ -6907,13 +7884,21 @@ namespace GlassFolders
 
                 card.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
                 {
-                    if (e.ClickCount >= 2 && !captured.IsSubFolder)
+                    if (e.ClickCount >= 2)
                     {
                         subDown = false; subDragged = false;
-                        LaunchEntry(captured);
+                        if (captured.IsSubFolder)
+                        {
+                            FolderData deepF = AppController.Instance.GetFolderById(captured.SubFolderId);
+                            if (deepF != null) OpenSubFolderPane(deepF);
+                        }
+                        else LaunchEntry(captured);
                         e.Handled = true;
                         return;
                     }
+                    if (_inlineRenamingEntry == captured) return;
+                    e.Handled = true;
+                    SelectEntryOnClick(captured, _openSubFolder);
                     subDown = true;
                     subDragged = false;
                     subDownPt = e.GetPosition(this);
@@ -6939,16 +7924,16 @@ namespace GlassFolders
                 };
                 card.MouseLeftButtonUp += delegate
                 {
-                    bool wasClick = subDown && !subDragged;
                     subDown = false;
                     subDragged = false;
-                    if (wasClick && captured.IsSubFolder)
-                    {
-                        FolderData deepF = AppController.Instance.GetFolderById(captured.SubFolderId);
-                        if (deepF != null) OpenSubFolderPane(deepF);
-                    }
                 };
-                card.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (!captured.IsSubFolder) ShowItemMenu(captured); };
+                ApplySelectionStyleToCard(captured, bg, iconBox, cellTint, isLightPop);
+                card.MouseRightButtonUp += delegate(object s, MouseButtonEventArgs e)
+                {
+                    e.Handled = true;
+                    if (!_selectedEntries.Contains(captured)) SelectSingleEntry(captured, _openSubFolder);
+                    ShowItemMenu(captured, _openSubFolder);
+                };
                 if (captured.IsSubFolder || (!captured.IsUrl && !string.IsNullOrWhiteSpace(captured.Target) && Directory.Exists(captured.Target)))
                 {
                     AttachFolderCardDropHandlers(card, bg, iconBox, captured, accentHex, cellTint, isLightPop);
@@ -7120,52 +8105,725 @@ namespace GlassFolders
             cm.IsOpen = true;
         }
 
-        private void ShowItemMenu(AppEntry entry)
+        private void RestoreCardBorderVisual()
         {
-            ContextMenu cm = new ContextMenu();
+            if (CurrentFolder == null) return;
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            string borderHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomAccentHex) ? gs.BorderHex : CurrentFolder.CustomAccentHex;
+            _card.BorderBrush = StyleUtil.MakeBrush(borderHex, 0.36);
+            _card.BorderThickness = new Thickness(1);
+        }
 
-            MenuItem mOpen = new MenuItem { Header = "▶  Открыть" };
-            mOpen.Click += delegate { LaunchEntry(entry); };
-            cm.Items.Add(mOpen);
+        private void ClearSelection()
+        {
+            if (_selectedEntries.Count == 0) return;
+            _selectedEntries.Clear();
+            RefreshSelectionVisuals();
+        }
 
-            if (!entry.IsUrl && (File.Exists(entry.Target) || Directory.Exists(entry.Target)))
+        private void SelectSingleEntry(AppEntry entry, FolderData owner)
+        {
+            _selectedEntries.Clear();
+            if (entry != null) _selectedEntries.Add(entry);
+            _selectedOwnerFolder = owner;
+            try { Focusable = true; Focus(); } catch { }
+            RefreshSelectionVisuals();
+        }
+
+        private void SelectEntryOnClick(AppEntry entry, FolderData owner)
+        {
+            if (entry == null) return;
+            try { Focusable = true; Focus(); } catch { }
+            if (_selectedOwnerFolder != owner) _selectedEntries.Clear();
+            _selectedOwnerFolder = owner;
+            if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
             {
-                MenuItem mCopy = new MenuItem { Header = "📋  Копировать файл (Ctrl+V)" };
-                mCopy.Click += delegate
+                if (_selectedEntries.Contains(entry)) _selectedEntries.Remove(entry);
+                else _selectedEntries.Add(entry);
+            }
+            else
+            {
+                _selectedEntries.Clear();
+                _selectedEntries.Add(entry);
+            }
+            RefreshSelectionVisuals();
+        }
+
+        private void ApplySelectionStyleToCard(AppEntry entry, Border bg, Border iconBox, string cellTint, bool isLightPop)
+        {
+            if (bg == null || iconBox == null) return;
+            if (_selectedEntries.Contains(entry))
+            {
+                bg.Background = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.16 : 0.18);
+                iconBox.BorderBrush = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.68 : 0.78);
+            }
+            else
+            {
+                bg.Background = WpfBrushes.Transparent;
+                iconBox.BorderBrush = StyleUtil.MakeBrush(cellTint, isLightPop ? 0.18 : 0.14);
+            }
+        }
+
+        private void RefreshSelectionVisuals()
+        {
+            if (CurrentFolder == null) return;
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            string popupHex = string.IsNullOrWhiteSpace(CurrentFolder.CustomBgHex) ? gs.PopupBgHex : CurrentFolder.CustomBgHex;
+            bool isLightPop = StyleUtil.IsLightColor(popupHex);
+            string cellTint = isLightPop ? "#0F172A" : "#FFFFFF";
+            foreach (KeyValuePair<AppEntry, Border> kv in _entryCardBgs)
+            {
+                Border ib;
+                _entryIconBoxes.TryGetValue(kv.Key, out ib);
+                ApplySelectionStyleToCard(kv.Key, kv.Value, ib, cellTint, isLightPop);
+            }
+        }
+
+        private TextBox CreateInlineEditBox(AppEntry entry, FolderData ownerFolder, string textHex, string cellTint, bool isLightPop, TextBlock lbl)
+        {
+            TextBox tb = new TextBox
+            {
+                Visibility = Visibility.Collapsed,
+                FontFamily = StyleUtil.AppFont, FontSize = 11,
+                Foreground = StyleUtil.MakeBrush(textHex, 1.0),
+                CaretBrush = StyleUtil.MakeBrush(textHex, 1.0),
+                Background = StyleUtil.MakeBrush(isLightPop ? "#FFFFFF" : "#0B0B0E", 0.90),
+                BorderBrush = StyleUtil.MakeBrush(cellTint, 0.55),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(3, 1, 3, 1),
+                Margin = new Thickness(0, 4, 0, 0),
+                TextAlignment = TextAlignment.Center
+            };
+            bool committed = false;
+            Action cancelInline = delegate
+            {
+                committed = true;
+                _inlineRenamingEntry = null;
+                tb.Visibility = Visibility.Collapsed;
+                lbl.Visibility = Visibility.Visible;
+            };
+            Action commitInline = delegate
+            {
+                if (committed) return;
+                committed = true;
+                _inlineRenamingEntry = null;
+                string newRaw = (tb.Text ?? "").Trim();
+                tb.Visibility = Visibility.Collapsed;
+                lbl.Visibility = Visibility.Visible;
+                if (!string.IsNullOrEmpty(newRaw)) ApplyInlineRenameOnDisk(entry, ownerFolder, newRaw);
+            };
+            tb.PreviewKeyDown += delegate(object s, System.Windows.Input.KeyEventArgs e)
+            {
+                if (e.Key == Key.Enter) { e.Handled = true; commitInline(); }
+                else if (e.Key == Key.Escape) { e.Handled = true; cancelInline(); }
+            };
+            tb.LostFocus += delegate { if (tb.Visibility == Visibility.Visible) commitInline(); };
+            tb.IsVisibleChanged += delegate { if (tb.Visibility == Visibility.Visible) committed = false; };
+            return tb;
+        }
+
+        private void StartInlineRename(AppEntry entry, FolderData ownerFolder)
+        {
+            if (entry == null) return;
+            TextBlock lbl;
+            TextBox tb;
+            if (!_entryLabels.TryGetValue(entry, out lbl) || !_entryEditBoxes.TryGetValue(entry, out tb)) return;
+            _inlineRenamingEntry = entry;
+
+            string initialText = entry.Name ?? "";
+            bool isDir = entry.IsSubFolder || entry.IsDirectory;
+            if (!entry.IsSubFolder && !entry.IsUrl && !string.IsNullOrWhiteSpace(entry.Target))
+            {
+                string raw = IOPath.GetFileName(entry.Target.TrimEnd('\\'));
+                if (!string.IsNullOrEmpty(raw)) initialText = raw;
+                isDir = Directory.Exists(entry.Target.TrimEnd('\\'));
+            }
+
+            lbl.Visibility = Visibility.Collapsed;
+            tb.Text = initialText;
+            tb.Visibility = Visibility.Visible;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
+            {
+                tb.Focus();
+                Keyboard.Focus(tb);
+                int dot = isDir ? -1 : initialText.LastIndexOf('.');
+                if (dot > 0) tb.Select(0, dot);
+                else tb.SelectAll();
+            }));
+        }
+
+        private void ApplyInlineRenameOnDisk(AppEntry entry, FolderData ownerFolder, string newRawName)
+        {
+            if (entry == null || ownerFolder == null || string.IsNullOrWhiteSpace(newRawName)) return;
+            if (entry.IsSubFolder)
+            {
+                FolderData subF = AppController.Instance.GetFolderById(entry.SubFolderId);
+                if (subF == null || string.Equals(subF.Name, newRawName, StringComparison.Ordinal)) return;
+                string safeName = AppController.Instance.IsFolderNameTaken(newRawName, subF.Id)
+                    ? AppController.Instance.MakeUniqueFolderName(newRawName) : newRawName;
+                string err;
+                if (AppController.Instance.TryRenameFolder(subF, safeName, out err))
+                {
+                    RefreshCurrentView();
+                    RefreshSubPaneIfOpen();
+                }
+                return;
+            }
+            if (entry.IsUrl || string.IsNullOrWhiteSpace(entry.Target)) return;
+            string clean = entry.Target.TrimEnd('\\');
+            bool isDir = Directory.Exists(clean);
+            bool isFile = File.Exists(clean);
+            if (!isDir && !isFile) return;
+
+            string curRaw = IOPath.GetFileName(clean);
+            if (string.Equals(newRawName, curRaw, StringComparison.Ordinal)) return;
+
+            try
+            {
+                string parent = IOPath.GetDirectoryName(clean);
+                string cleanDesired = newRawName;
+                foreach (char bad in IOPath.GetInvalidFileNameChars()) cleanDesired = cleanDesired.Replace(bad, '_');
+                cleanDesired = cleanDesired.Trim();
+                if (string.IsNullOrEmpty(cleanDesired)) return;
+
+                string candidate = IOPath.Combine(parent, cleanDesired);
+                string newPath = (File.Exists(candidate) || Directory.Exists(candidate)) && !string.Equals(candidate, clean, StringComparison.OrdinalIgnoreCase)
+                    ? DesktopVault.GetUniquePath(parent, cleanDesired, isDir)
+                    : candidate;
+
+                if (isDir) Directory.Move(clean, newPath);
+                else File.Move(clean, newPath);
+
+                string finalRaw = IOPath.GetFileName(newPath.TrimEnd('\\'));
+                entry.Target = newPath;
+                entry.Name = isDir ? finalRaw : IOPath.GetFileNameWithoutExtension(finalRaw);
+                if (string.IsNullOrEmpty(entry.Name)) entry.Name = finalRaw;
+                AppController.Instance.SaveConfigImmediate();
+                AppController.Instance.RefreshTileById(ownerFolder.Id);
+                if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                RefreshCurrentView();
+                RefreshSubPaneIfOpen();
+            }
+            catch { }
+        }
+
+        private string GetEffectivePath(AppEntry entry)
+        {
+            if (entry == null) return null;
+            if (entry.IsSubFolder)
+            {
+                FolderData sf = AppController.Instance.GetFolderById(entry.SubFolderId);
+                return sf != null ? DesktopVault.EnsureFolderDirExists(sf) : null;
+            }
+            return entry.Target;
+        }
+
+        private void ShowPropertiesOnTop(string targetPath)
+        {
+            if (string.IsNullOrWhiteSpace(targetPath)) return;
+            AppController.SuppressAutoCloseUntil = DateTime.UtcNow.AddSeconds(2.5);
+            Topmost = false;
+            Win32Native.ShowFileProperties(targetPath);
+        }
+
+        private void ShowPropertiesForEntry(AppEntry entry)
+        {
+            string p = GetEffectivePath(entry);
+            if (!string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p))) ShowPropertiesOnTop(p);
+        }
+
+        private void PutSelectedFilesOnClipboard(bool cut)
+        {
+            try
+            {
+                StringCollection sc = new StringCollection();
+                foreach (AppEntry en in _selectedEntries)
+                {
+                    string p = GetEffectivePath(en);
+                    if (!string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p))) sc.Add(p);
+                }
+                if (sc.Count == 0) return;
+                WpfDataObject data = new WpfDataObject();
+                data.SetFileDropList(sc);
+                byte[] effect = BitConverter.GetBytes(cut ? 2 : 5);
+                data.SetData("Preferred DropEffect", new MemoryStream(effect));
+                System.Windows.Clipboard.SetDataObject(data, true);
+            }
+            catch { }
+        }
+
+        private void CopySelectedPathsToClipboard()
+        {
+            try
+            {
+                List<string> lines = new List<string>();
+                foreach (AppEntry en in _selectedEntries)
+                {
+                    string p = GetEffectivePath(en);
+                    if (!string.IsNullOrWhiteSpace(p)) lines.Add("\"" + p + "\"");
+                }
+                if (lines.Count > 0) System.Windows.Clipboard.SetText(string.Join("\r\n", lines.ToArray()));
+            }
+            catch { }
+        }
+
+        private void PasteFilesFromClipboard(FolderData targetFolder)
+        {
+            if (targetFolder == null) return;
+            try
+            {
+                if (!System.Windows.Clipboard.ContainsFileDropList()) return;
+                StringCollection files = System.Windows.Clipboard.GetFileDropList();
+                if (files == null || files.Count == 0) return;
+
+                bool isCut = false;
+                try
+                {
+                    System.Windows.IDataObject dobj = System.Windows.Clipboard.GetDataObject();
+                    if (dobj != null && dobj.GetDataPresent("Preferred DropEffect"))
+                    {
+                        MemoryStream ms = dobj.GetData("Preferred DropEffect") as MemoryStream;
+                        if (ms != null && ms.Length >= 4)
+                        {
+                            byte[] b = ms.ToArray();
+                            if ((BitConverter.ToInt32(b, 0) & 2) != 0) isCut = true;
+                        }
+                    }
+                }
+                catch { }
+
+                string dstDir = DesktopVault.EnsureFolderDirExists(targetFolder);
+                bool changed = false;
+                foreach (string src in files)
+                {
+                    if (string.IsNullOrWhiteSpace(src)) continue;
+                    string cleanSrc = src.TrimEnd('\\');
+                    bool isDir = Directory.Exists(cleanSrc);
+                    bool isFile = File.Exists(cleanSrc);
+                    if (!isDir && !isFile) continue;
+
+                    if (isCut)
+                    {
+                        AppEntry moved = DesktopVault.IngestPath(targetFolder, cleanSrc);
+                        if (moved != null) { targetFolder.Items.Add(moved); changed = true; }
+                    }
+                    else
+                    {
+                        string rawName = IOPath.GetFileName(cleanSrc);
+                        string dstPath = DesktopVault.GetUniquePath(dstDir, rawName, isDir);
+                        try
+                        {
+                            if (isDir) CopyDirForPaste(cleanSrc, dstPath);
+                            else File.Copy(cleanSrc, dstPath, false);
+                            string disp = isDir ? IOPath.GetFileName(dstPath) : IOPath.GetFileNameWithoutExtension(dstPath);
+                            targetFolder.Items.Add(new AppEntry { Name = disp, Target = dstPath, IsUrl = false, IsDirectory = isDir, StoredInVault = true });
+                            changed = true;
+                        }
+                        catch { }
+                    }
+                }
+                if (changed)
+                {
+                    if (isCut) { try { System.Windows.Clipboard.Clear(); } catch { } }
+                    AppController.Instance.SaveConfigImmediate();
+                    AppController.Instance.RefreshTileById(targetFolder.Id);
+                    if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                    RefreshCurrentView();
+                    RefreshSubPaneIfOpen();
+                }
+            }
+            catch { }
+        }
+
+        private static void CopyDirForPaste(string src, string dst)
+        {
+            Directory.CreateDirectory(dst);
+            foreach (string f in Directory.GetFiles(src))
+            {
+                if (string.Equals(IOPath.GetFileName(f), "desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                File.Copy(f, IOPath.Combine(dst, IOPath.GetFileName(f)), true);
+            }
+            foreach (string d in Directory.GetDirectories(src))
+            {
+                CopyDirForPaste(d, IOPath.Combine(dst, IOPath.GetFileName(d)));
+            }
+        }
+
+        private void CompressEntriesToZip(List<AppEntry> entries, FolderData ownerFolder)
+        {
+            if (entries == null || entries.Count == 0 || ownerFolder == null) return;
+            try
+            {
+                string firstPath = GetEffectivePath(entries[0]);
+                if (string.IsNullOrWhiteSpace(firstPath)) return;
+                string parentDir = DesktopVault.EnsureFolderDirExists(ownerFolder);
+                string baseName = IOPath.GetFileNameWithoutExtension(firstPath.TrimEnd('\\'));
+                if (string.IsNullOrEmpty(baseName)) baseName = "Archive";
+                string zipPath = DesktopVault.GetUniquePath(parentDir, baseName + ".zip", false);
+
+                byte[] emptyZip = new byte[] { 80, 75, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+                File.WriteAllBytes(zipPath, emptyZip);
+
+                List<string> toZip = new List<string>();
+                foreach (AppEntry en in entries)
+                {
+                    string p = GetEffectivePath(en);
+                    if (!string.IsNullOrWhiteSpace(p) && (File.Exists(p) || Directory.Exists(p))) toZip.Add(p);
+                }
+                Thread t = new Thread(delegate()
                 {
                     try
                     {
-                        StringCollection sc = new StringCollection();
-                        sc.Add(entry.Target);
-                        System.Windows.Clipboard.SetFileDropList(sc);
+                        Type shType = Type.GetTypeFromProgID("Shell.Application");
+                        if (shType == null) return;
+                        object sh = Activator.CreateInstance(shType);
+                        object zipNs = shType.InvokeMember("NameSpace", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { zipPath });
+                        if (zipNs != null)
+                        {
+                            foreach (string p in toZip)
+                            {
+                                zipNs.GetType().InvokeMember("CopyHere", System.Reflection.BindingFlags.InvokeMethod, null, zipNs, new object[] { p, 16 });
+                                Thread.Sleep(250);
+                            }
+                        }
+                        Thread.Sleep(400);
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            DesktopVault.SyncFolderWithDisk(ownerFolder);
+                            AppController.Instance.SaveConfig();
+                            AppController.Instance.RefreshTileById(ownerFolder.Id);
+                            if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                            RefreshCurrentView();
+                            RefreshSubPaneIfOpen();
+                        }));
                     }
                     catch { }
-                };
-                cm.Items.Add(mCopy);
+                });
+                t.SetApartmentState(ApartmentState.STA);
+                t.IsBackground = true;
+                t.Start();
+            }
+            catch { }
+        }
 
-                MenuItem mReveal = new MenuItem { Header = "📂  Показать в Проводнике" };
-                mReveal.Click += delegate
+        private void DeleteSelectedEntriesToRecycleBin()
+        {
+            FolderData owner = _selectedOwnerFolder ?? CurrentFolder;
+            if (owner == null || _selectedEntries.Count == 0) return;
+            List<AppEntry> toDel = new List<AppEntry>(_selectedEntries);
+            _selectedEntries.Clear();
+            bool changed = false;
+            foreach (AppEntry en in toDel)
+            {
+                if (en.IsSubFolder)
                 {
-                    try { Process.Start("explorer.exe", "/select,\"" + entry.Target + "\""); } catch { }
-                };
-                cm.Items.Add(mReveal);
+                    if (_openSubFolder != null && _openSubFolder.Id == en.SubFolderId) CloseSubFolderPane();
+                    AppController.Instance.DeleteFolderWithChoice(en.SubFolderId, DeleteChoice.DeleteEverything);
+                    changed = true;
+                }
+                else
+                {
+                    if (!en.IsUrl && !string.IsNullOrWhiteSpace(en.Target) && (File.Exists(en.Target) || Directory.Exists(en.Target)))
+                    {
+                        Win32Native.SendToRecycleBin(en.Target);
+                    }
+                    owner.Items.Remove(en);
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                AppController.Instance.SaveConfigImmediate();
+                AppController.Instance.RefreshTileById(owner.Id);
+                if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                RefreshCurrentView();
+                RefreshSubPaneIfOpen();
+            }
+        }
 
-                MenuItem mProp = new MenuItem { Header = "ℹ  Свойства" };
-                mProp.Click += delegate { Win32Native.ShowFileProperties(entry.Target); };
+        private void CreateNewItemInFolder(FolderData folder, string kind)
+        {
+            if (folder == null) return;
+            string dir = DesktopVault.EnsureFolderDirExists(folder);
+            AppEntry createdEntry = null;
+            try
+            {
+                if (kind == "superfolder")
+                {
+                    string name = AppController.Instance.MakeUniqueFolderName(null);
+                    FolderData nf = new FolderData
+                    {
+                        Name = name,
+                        StorageFolderName = DesktopVault.SanitizeFolderName(name),
+                        IsNested = true,
+                        ParentFolderId = folder.Id
+                    };
+                    AppController.Instance.Config.Folders.Add(nf);
+                    DesktopVault.EnsureFolderDirExists(nf);
+                    createdEntry = new AppEntry { Name = nf.Name, Target = "", IsUrl = false, IsDirectory = false, StoredInVault = false, IsSubFolder = true, SubFolderId = nf.Id };
+                    folder.Items.Add(createdEntry);
+                }
+                else if (kind == "folder")
+                {
+                    string p = DesktopVault.GetUniquePath(dir, "Новая папка", true);
+                    Directory.CreateDirectory(p);
+                    createdEntry = new AppEntry { Name = IOPath.GetFileName(p), Target = p, IsUrl = false, IsDirectory = true, StoredInVault = true };
+                    folder.Items.Add(createdEntry);
+                }
+                else if (kind == "zip")
+                {
+                    string p = DesktopVault.GetUniquePath(dir, "Сжатая ZIP-папка.zip", false);
+                    byte[] emptyZip = new byte[] { 80, 75, 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+                    File.WriteAllBytes(p, emptyZip);
+                    createdEntry = new AppEntry { Name = IOPath.GetFileNameWithoutExtension(p), Target = p, IsUrl = false, IsDirectory = false, StoredInVault = true };
+                    folder.Items.Add(createdEntry);
+                }
+                else
+                {
+                    string fileName = "Новый текстовый документ.txt";
+                    if (kind == "py") fileName = "Новый скрипт.py";
+                    else if (kind == "docx") fileName = "Документ Microsoft Word.docx";
+                    else if (kind == "pptx") fileName = "Презентация Microsoft PowerPoint.pptx";
+                    else if (kind == "xlsx") fileName = "Лист Microsoft Excel.xlsx";
+                    else if (kind == "bmp") fileName = "Точечный рисунок.bmp";
+                    string p = DesktopVault.GetUniquePath(dir, fileName, false);
+                    File.WriteAllBytes(p, new byte[0]);
+                    createdEntry = new AppEntry { Name = IOPath.GetFileNameWithoutExtension(p), Target = p, IsUrl = false, IsDirectory = false, StoredInVault = true };
+                    folder.Items.Add(createdEntry);
+                }
+                AppController.Instance.SaveConfigImmediate();
+                AppController.Instance.RefreshTileById(folder.Id);
+                if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                RefreshCurrentView();
+                RefreshSubPaneIfOpen();
+                if (createdEntry != null)
+                {
+                    SelectSingleEntry(createdEntry, folder);
+                    StartInlineRename(createdEntry, folder);
+                }
+            }
+            catch { }
+        }
+
+        private UIElement MakeMenuHeaderWithIcon(ImageSource ico, string label)
+        {
+            StackPanel sp = new StackPanel { Orientation = WpfOrientation.Horizontal, VerticalAlignment = WpfVerticalAlignment.Center };
+            if (ico != null)
+            {
+                sp.Children.Add(new System.Windows.Controls.Image { Source = ico, Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = WpfVerticalAlignment.Center });
+            }
+            sp.Children.Add(new TextBlock { Text = label, VerticalAlignment = WpfVerticalAlignment.Center });
+            return sp;
+        }
+
+        private void ShowPaneBackgroundMenu(FolderData targetFolder)
+        {
+            if (targetFolder == null) return;
+            ContextMenu cm = StyleUtil.CreateThemedContextMenu(CurrentFolder);
+
+            bool hasClip = false;
+            try { hasClip = System.Windows.Clipboard.ContainsFileDropList(); } catch { }
+            if (hasClip)
+            {
+                MenuItem mPaste = new MenuItem { Header = "📋  Вставить   (Ctrl+V)" };
+                mPaste.Click += delegate { PasteFilesFromClipboard(targetFolder); };
+                cm.Items.Add(mPaste);
+                cm.Items.Add(new Separator());
+            }
+
+            if (targetFolder == CurrentFolder)
+            {
+                MenuItem mSort = new MenuItem { Header = "⇅  Сортировка", StaysOpenOnClick = true };
+                Action<string, string> addS = delegate(string lbl, string mode)
+                {
+                    MenuItem si = new MenuItem { Header = ((CurrentFolder.SortMode ?? "manual") == mode ? "✓ " : "   ") + lbl };
+                    si.Click += delegate { SortCurrentFolder(mode); };
+                    mSort.Items.Add(si);
+                };
+                addS("Свободный порядок", "manual");
+                addS("По имени (А → Я)", "az");
+                addS("По имени (Я → А)", "za");
+                addS("По дате изменения", "date");
+                addS("По размеру", "size");
+                StyleUtil.AttachSubmenuGraceTimer(cm, mSort, 1000);
+                cm.Items.Add(mSort);
+            }
+
+
+
+            MenuItem mNew = new MenuItem { Header = "➕  Создать", StaysOpenOnClick = true };
+            MenuItem miSuper = new MenuItem { Header = MakeMenuHeaderWithIcon(StyleUtil.GetAppIconSmall(), "Super Folder") };
+            miSuper.Click += delegate { CreateNewItemInFolder(targetFolder, "superfolder"); };
+            mNew.Items.Add(miSuper);
+
+            Action<string, string> addNew = delegate(string lbl, string k)
+            {
+                MenuItem ni = new MenuItem { Header = lbl };
+                ni.Click += delegate { CreateNewItemInFolder(targetFolder, k); };
+                mNew.Items.Add(ni);
+            };
+            addNew("📁  Папку", "folder");
+            mNew.Items.Add(new Separator());
+            addNew("📄  Текстовый документ", "txt");
+            addNew("📝  Документ Microsoft Word", "docx");
+            addNew("📊  Презентация Microsoft PowerPoint", "pptx");
+            addNew("🐍  Исходный файл Python", "py");
+            addNew("📈  Лист Microsoft Excel", "xlsx");
+            addNew("🖼  Точечный рисунок", "bmp");
+            addNew("🗜  Сжатая ZIP-папка", "zip");
+            StyleUtil.AttachSubmenuGraceTimer(cm, mNew, 1000);
+            cm.Items.Add(mNew);
+
+            cm.Items.Add(new Separator());
+
+            MenuItem mStyle = new MenuItem { Header = "🎨  Настроить эту папку" };
+            mStyle.Click += delegate { CloseSmoothly(); AppController.Instance.OpenSettings(targetFolder.Id); };
+            cm.Items.Add(mStyle);
+
+            MenuItem mExp = new MenuItem { Header = "📂  Открыть расположение на диске" };
+            mExp.Click += delegate
+            {
+                try { Process.Start("explorer.exe", "\"" + DesktopVault.EnsureFolderDirExists(targetFolder) + "\""); } catch { }
+            };
+            cm.Items.Add(mExp);
+
+            MenuItem mProps = new MenuItem { Header = "ℹ  Свойства папки" };
+            mProps.Click += delegate { ShowPropertiesOnTop(DesktopVault.EnsureFolderDirExists(targetFolder)); };
+            cm.Items.Add(mProps);
+
+            if (!targetFolder.IsNested)
+            {
+                MenuItem mNormal = new MenuItem { Header = "📁  Превратить в обычную папку" };
+                mNormal.Click += delegate { AppController.Instance.ConvertSuperFolderToNormal(targetFolder.Id); };
+                cm.Items.Add(mNormal);
+            }
+
+            cm.IsOpen = true;
+        }
+
+        private Border MakeQuickActionBtn(string ico, string lbl, string textHex, bool isLight, Action onClick)
+        {
+            Border b = new Border
+            {
+                Width = 56, CornerRadius = new CornerRadius(8), Background = WpfBrushes.Transparent,
+                Padding = new Thickness(4, 5, 4, 5), Margin = new Thickness(1, 0, 1, 0), Cursor = WpfCursors.Hand
+            };
+            StackPanel sp = new StackPanel { HorizontalAlignment = WpfHorizontalAlignment.Center };
+            sp.Children.Add(new TextBlock { Text = ico, FontSize = 14, HorizontalAlignment = WpfHorizontalAlignment.Center, Foreground = StyleUtil.MakeBrush(textHex, 0.95) });
+            sp.Children.Add(new TextBlock { Text = lbl, FontSize = 9.5, HorizontalAlignment = WpfHorizontalAlignment.Center, Foreground = StyleUtil.MakeBrush(textHex, 0.78), Margin = new Thickness(0, 2, 0, 0) });
+            b.Child = sp;
+            b.MouseEnter += delegate { b.Background = StyleUtil.MakeBrush(isLight ? "#000000" : "#FFFFFF", isLight ? 0.12 : 0.16); };
+            b.MouseLeave += delegate { b.Background = WpfBrushes.Transparent; };
+            b.MouseLeftButtonUp += delegate(object s, MouseButtonEventArgs e) { e.Handled = true; if (onClick != null) onClick(); };
+            return b;
+        }
+
+        private void ShowItemMenu(AppEntry entry, FolderData ownerFolder)
+        {
+            if (entry == null) return;
+            FolderData owner = ownerFolder ?? CurrentFolder;
+            GlobalSettings gs = AppController.Instance.Config.Settings;
+            string bgHex = (CurrentFolder != null && !string.IsNullOrWhiteSpace(CurrentFolder.CustomBgHex)) ? CurrentFolder.CustomBgHex : gs.PopupBgHex;
+            string textHex = (CurrentFolder != null && !string.IsNullOrWhiteSpace(CurrentFolder.CustomTextHex)) ? CurrentFolder.CustomTextHex : gs.TextHex;
+            bool isLight = StyleUtil.IsLightColor(bgHex);
+
+            ContextMenu cm = StyleUtil.CreateThemedContextMenu(CurrentFolder);
+            string path = GetEffectivePath(entry);
+            bool isRealFile = !entry.IsSubFolder && !entry.IsUrl && !string.IsNullOrWhiteSpace(path) && File.Exists(path);
+            bool isRealDir = !entry.IsUrl && !string.IsNullOrWhiteSpace(path) && Directory.Exists(path);
+
+            StackPanel bar = new StackPanel { Orientation = WpfOrientation.Horizontal, HorizontalAlignment = WpfHorizontalAlignment.Center, Margin = new Thickness(2, 2, 2, 2) };
+            if (isRealFile || isRealDir)
+            {
+                bar.Children.Add(MakeQuickActionBtn("✂", "Вырезать", textHex, isLight, delegate { cm.IsOpen = false; PutSelectedFilesOnClipboard(true); }));
+                bar.Children.Add(MakeQuickActionBtn("📋", "Копир.", textHex, isLight, delegate { cm.IsOpen = false; PutSelectedFilesOnClipboard(false); }));
+            }
+            bar.Children.Add(MakeQuickActionBtn("✏", "Переим.", textHex, isLight, delegate { cm.IsOpen = false; StartInlineRename(entry, owner); }));
+            bar.Children.Add(MakeQuickActionBtn("🗑", "Удалить", textHex, isLight, delegate { cm.IsOpen = false; DeleteSelectedEntriesToRecycleBin(); }));
+            cm.Items.Add(bar);
+            cm.Items.Add(new Separator());
+
+            MenuItem mOpen = new MenuItem { Header = "▶  Открыть   (Enter)" };
+            mOpen.Click += delegate
+            {
+                if (entry.IsSubFolder) ToggleSubFolderPane(entry.SubFolderId);
+                else LaunchEntry(entry);
+            };
+            cm.Items.Add(mOpen);
+
+            if (isRealFile)
+            {
+                MenuItem mOpenWith = new MenuItem { Header = "🔧  Открыть с помощью..." };
+                mOpenWith.Click += delegate
+                {
+                    AppController.SuppressAutoCloseUntil = DateTime.UtcNow.AddSeconds(2.5);
+                    Topmost = false;
+                    try { Process.Start("rundll32.exe", "shell32.dll,OpenAs_RunDLL " + path); } catch { }
+                };
+                cm.Items.Add(mOpenWith);
+            }
+
+            if (isRealFile || isRealDir)
+            {
+                MenuItem mZip = new MenuItem { Header = "🗜  Сжать в ZIP-файл" };
+                mZip.Click += delegate
+                {
+                    List<AppEntry> sel = _selectedEntries.Count > 0 ? new List<AppEntry>(_selectedEntries) : new List<AppEntry> { entry };
+                    CompressEntriesToZip(sel, owner);
+                };
+                cm.Items.Add(mZip);
+
+                MenuItem mCopyPath = new MenuItem { Header = "🔗  Копировать как путь   (Ctrl+Shift+C)" };
+                mCopyPath.Click += delegate { CopySelectedPathsToClipboard(); };
+                cm.Items.Add(mCopyPath);
+
+                MenuItem mProp = new MenuItem { Header = "ℹ  Свойства   (Alt+Enter)" };
+                mProp.Click += delegate { ShowPropertiesOnTop(path); };
                 cm.Items.Add(mProp);
             }
 
-            MenuItem mCopyPath = new MenuItem { Header = "🔗  Копировать путь" };
-            mCopyPath.Click += delegate
+            if (isRealFile)
             {
-                try { System.Windows.Clipboard.SetText(entry.Target ?? ""); } catch { }
-            };
-            cm.Items.Add(mCopyPath);
+                string ext = (IOPath.GetExtension(path) ?? "").ToLowerInvariant();
+                if (ext == ".txt" || ext == ".log" || ext == ".md" || ext == ".json" || ext == ".xml" || ext == ".ini" || ext == ".cfg" || ext == ".py" || ext == ".cs" || ext == ".bat" || ext == ".cmd" || ext == ".csv" || ext == ".html" || ext == ".css" || ext == ".js")
+                {
+                    cm.Items.Add(new Separator());
+                    MenuItem mNote = new MenuItem { Header = "📝  Изменить в Блокноте" };
+                    mNote.Click += delegate { try { Process.Start("notepad.exe", "\"" + path + "\""); } catch { } };
+                    cm.Items.Add(mNote);
+                }
+            }
 
             cm.Items.Add(new Separator());
-            MenuItem mDel = new MenuItem { Header = entry.StoredInVault ? "↩  Вернуть на рабочий стол" : "🗑  Убрать из папки" };
-            mDel.Click += delegate { RemoveEntry(entry); };
-            cm.Items.Add(mDel);
+
+            if (isRealFile || isRealDir)
+            {
+                MenuItem mReveal = new MenuItem { Header = "📂  Показать в Проводнике" };
+                mReveal.Click += delegate { try { Process.Start("explorer.exe", "/select,\"" + path + "\""); } catch { } };
+                cm.Items.Add(mReveal);
+            }
+
+            MenuItem mOut = new MenuItem { Header = entry.IsSubFolder ? "↩  Вытащить папку на стол" : (entry.StoredInVault ? "↩  Вернуть на рабочий стол" : "↩  Убрать из папки") };
+            mOut.Click += delegate
+            {
+                if (entry.IsSubFolder)
+                {
+                    if (_openSubFolder != null && _openSubFolder.Id == entry.SubFolderId) CloseSubFolderPane();
+                    AppController.Instance.UnnestFolderToDesktop(owner, entry);
+                    RefreshCurrentView(); RefreshSubPaneIfOpen();
+                }
+                else if (owner == _openSubFolder)
+                {
+                    DesktopVault.RestoreEntryToDesktop(entry);
+                    owner.Items.Remove(entry);
+                    AppController.Instance.SaveConfigImmediate();
+                    RefreshCurrentView(); RefreshSubPaneIfOpen();
+                    if (CurrentFolder != null) AppController.Instance.RefreshTileById(CurrentFolder.Id);
+                }
+                else RemoveEntry(entry);
+            };
+            cm.Items.Add(mOut);
+
             cm.IsOpen = true;
         }
 
